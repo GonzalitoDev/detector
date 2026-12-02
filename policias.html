@@ -344,6 +344,7 @@
       <button class="invest" data-e="investigador">🕵️ INVESTIGACIONES<small>Grupo de Investigaciones: andan de civil, sacan más información a los vecinos cuando les preguntan, ven marcados a los ladrones con botín y llevan el RENAPER en el celular (tecla K o botón 🕵️).</small></button>
       <button class="usyd" data-e="usyd" style="border-color:#d8ff1a;background:linear-gradient(160deg,#0f1a30,#1c2c50)">🏍️ USyD<small>Unidad de Saturación y Detención (Policía de la Ciudad): uniforme azul con chaleco flúor y casco. Arrancás en tu base propia (al este, pasando la zona de autos) con motos de la unidad. Saturás la zona: ves marcados a los ladrones a menos de 30 m y cobrás $300 extra por cada detención.</small></button>
       <button class="secreto" data-e="secreto" style="border-color:#888;background:linear-gradient(160deg,#111,#2a2a2a)">🕶️ SERVICIO SECRETO<small>Custodia del Presidente: traje negro, anteojos y auricular. Ves a dónde está el Presidente (o la caravana presidencial), marcás a los ladrones que se le acercan y cobrás $150 cada 20 s que estés cerca cuidándolo.</small></button>
+      <button class="dios" data-e="dios" id="rol-dios" style="display:none;border-color:#ffd400;background:linear-gradient(160deg,#ffd40066,#ffffff33)">✨ GONZA DIOS<small>Solo para Gonza. Túnica blanca y dorada, aureola, alas y un aura de luz. Corrés más rápido que todos y atrapás a los ladrones desde más lejos.</small></button>
       <button class="presi" data-e="presidente" id="rol-presi" style="display:none;border-color:#75aadb;background:linear-gradient(160deg,#75aadb55,#ffffff22)">🇦🇷 PRESIDENTE<small>Solo para Gonza. Traje con banda presidencial y dos guardaespaldas que te siguen. Órdenes con la tecla O o el botón 🕴️: síganme, quietos acá o vigilen el perímetro.</small></button>
       <button class="ladron" data-e="ladron">🦹 LADRÓN<small>Robá bolsas de plata 💰 del banco y llevalas a la guarida. También podés sacar contrabando 📦 de la casa narco y llevarlo al muelle 🚤 ($2.000). Juntá $10.000 antes de que termine el tiempo.</small></button>
     </div>
@@ -2345,7 +2346,7 @@ function texTexto(txt, fondo, letra) { const k = txt + fondo + letra; return _te
 const texRayas = textura((c, w, h) => { for (let y = 0; y < h; y += 16) { c.fillStyle = (y / 16) % 2 ? "#f2f2f2" : "#151515"; c.fillRect(0, y, w, 16); } }, 64, 64);
 const TEX_PARCHE = textura((c, w, h) => { c.fillStyle = "#1a1a1a"; c.fillRect(0, 0, w, h); c.fillStyle = "#74acdf"; c.fillRect(3, 3, w - 6, h - 6); c.fillStyle = "#fff"; c.fillRect(3, h / 3, w - 6, h / 3); c.fillStyle = "#f6b40e"; c.beginPath(); c.arc(w / 2, h / 2, h / 10, 0, 7); c.fill(); }, 40, 48);
 function crearMuneco(equipo, nombre, clase, div, uni) {
-  const U = equipo === "poli" && !ARMADO(clase) ? (clase === "investigador" ? UNIFORMES.civil : clase === "presidente" ? UNIFORMES.presidente : clase === "secreto" ? UNIFORMES.secreto : clase === "usyd" ? UNIFORMES.usyd : (UNIFORMES[uni] || UNIFORMES.azul)) : null;
+  const U = equipo === "poli" && !ARMADO(clase) ? (clase === "investigador" ? UNIFORMES.civil : clase === "presidente" ? UNIFORMES.presidente : clase === "dios" ? UNIFORMES.dios : clase === "secreto" ? UNIFORMES.secreto : clase === "usyd" ? UNIFORMES.usyd : (UNIFORMES[uni] || UNIFORMES.azul)) : null;
   const swat = ARMADO(clase), halcon = clase === "halcon", ladron = equipo === "ladron";
   // Materiales compartidos entre todos los muñecos (así hay menos materiales distintos y anda más liviano)
   const MC = crearMuneco.mc || (crearMuneco.mc = new Map());
@@ -2391,7 +2392,7 @@ function crearMuneco(equipo, nombre, clase, div, uni) {
   if (!(swat || halcon)) { const pe = new THREE.Mesh(new THREE.SphereGeometry(.208, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), L(pelo)); pe.position.y = 1.88; pe.rotation.x = -.35; g.add(pe); }   // pelo corto
   if (U) {
     // ---- Policía ----
-    const civil = U.extra === "traje" || U.extra === "banda" || U.extra === "civil";
+    const civil = U.extra === "dios" || U.extra === "traje" || U.extra === "banda" || U.extra === "civil";
     if (!civil) {
       for (const x of [-.2, .2]) { caja(.2, .03, .16, L(U.charretera), x, 1.64, 0); caja(.025, .025, .02, P(0xd4af37), x * 1.25, 1.655, .03); }   // palas en los hombros con botón
       for (const x of [-.13, .13]) { caja(.15, .13, .015, matCamisa, x, 1.43, .158); caja(.155, .045, .02, L(U.charretera === U.camisa ? 0x0a0a0a : U.charretera), x, 1.49, .162); caja(.02, .02, .01, P(0xd4af37), x, 1.47, .174); }   // bolsillos con tapa
@@ -2462,6 +2463,21 @@ function crearMuneco(equipo, nombre, clase, div, uni) {
     // Gorra / sombrero / casco
     if (U.extra === "traje") { caja(.06, .14, .02, B(0xffffff), 0, 1.5, .155); caja(.04, .2, .02, B(0x111111), 0, 1.4, .16);   // camisa blanca y corbata
       caja(.3, .07, .05, B(0x050505), 0, 1.78, .18); const cab = new THREE.Mesh(new THREE.CylinderGeometry(.01, .01, .32, 4), B(0xdddddd)); cab.position.set(.17, 1.6, .02); g.add(cab); }   // anteojos negros y auricular
+    else if (U.extra === "dios") {   // túnica larga blanca con bordes dorados, cinto dorado, aureola, alas y aura de luz
+      const tun = new THREE.Mesh(new THREE.CylinderGeometry(.3, .48, 1.25, 16, 1, true), new THREE.MeshLambertMaterial({ color: 0xfaf6ea, side: THREE.DoubleSide })); tun.position.y = .62; g.add(tun);
+      const borde = new THREE.Mesh(new THREE.TorusGeometry(.47, .03, 6, 24), P(0xffd400)); borde.rotation.x = Math.PI / 2; borde.position.y = .05; g.add(borde);
+      caja(.6, .07, .33, P(0xffd400), 0, 1.02, 0); caja(.05, .5, .02, P(0xffd400), 0, 1.4, .158);
+      for (const b of brazos) caja(.17, .04, .19, P(0xffd400), 0, -.56, 0, b);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffe066 })); halo.rotation.x = Math.PI / 2; halo.position.y = 2.32; g.add(halo);
+      halo.onBeforeRender = () => { halo.position.y = 2.32 + Math.sin(performance.now() / 400) * .04; };
+      const texAla = textura((c, w, h) => { const gr = c.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, "#fffbe8"); gr.addColorStop(1, "#ffe9a0"); c.fillStyle = gr;
+        c.beginPath(); c.moveTo(0, h * .2); c.quadraticCurveTo(w * .7, -h * .1, w, h * .15); c.lineTo(w * .85, h * .55); c.lineTo(w * .95, h * .6); c.lineTo(w * .7, h * .85); c.lineTo(w * .75, h * .9); c.lineTo(w * .4, h); c.lineTo(0, h * .55); c.fill(); }, 128, 128);
+      const matAla = new THREE.MeshBasicMaterial({ map: texAla, transparent: true, side: THREE.DoubleSide, alphaTest: .1 });
+      const alas = [-1, 1].map(sx => { const a = new THREE.Mesh(new THREE.PlaneGeometry(.9, .9), matAla); a.geometry.translate(.45, 0, 0); a.position.set(sx * .12, 1.45, -.2); a.scale.x = sx; a.rotation.y = sx * -.5; g.add(a); return a; });
+      alas[0].onBeforeRender = () => { const t = performance.now() / 300; alas[0].rotation.y = .5 + Math.sin(t) * .25; alas[1].rotation.y = -.5 - Math.sin(t) * .25; };
+      const aura = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: .13, depthWrite: false })); aura.position.y = 1.1; g.add(aura);
+      const luz = new THREE.PointLight(0xffe9a0, 1.6, 7, 1.5); luz.position.y = 1.6; g.add(luz);
+      for (const pi of piernas) pi.visible = false; }   // la túnica tapa las piernas
     else if (U.extra === "banda") { const b = new THREE.Group(); b.position.set(0, 1.34, 0); b.rotation.z = .75; g.add(b);   // banda presidencial celeste y blanca
       [0x75aadb, 0xffffff, 0x75aadb].forEach((c, k) => { const t = new THREE.Mesh(new THREE.BoxGeometry(.06, .82, .33), B(c)); t.position.x = (k - 1) * .06; b.add(t); });
       caja(.12, .12, .05, B(0xf6b40e), .12, 1.12, .16); caja(.06, .14, .02, B(0xffffff), 0, 1.5, .155); }   // sol dorado y camisa blanca
@@ -2528,7 +2544,7 @@ function crearMuneco(equipo, nombre, clase, div, uni) {
     perro.position.set(.8, 0, .2); g.add(perro); }
   const bolsa = new THREE.Mesh(geoBolsa, matBolsa); bolsa.scale.setScalar(.6); bolsa.position.set(0, 1.25, -.4); bolsa.visible = false; g.add(bolsa); g.userData.bolsa = bolsa;
   g.userData.piernas = piernas; g.userData.brazos = brazos;
-  const n = cartel(ICONO(clase || equipo) + " " + nombre + (div && DIVISIONES[div] && equipo === "poli" && !ARMADO(clase) ? " · " + DIVISIONES[div].ico : ""), halcon ? "#000000" : swat ? "#3a4a1a" : equipo === "poli" ? "#1e4fd8" : "#333333"); n.scale.set(3, .75, 1); n.position.y = 2.6; g.add(n); g.userData.nombre = n;
+  const n = cartel(ICONO(clase || equipo) + " " + nombre + (div && DIVISIONES[div] && equipo === "poli" && !ARMADO(clase) ? " · " + DIVISIONES[div].ico : ""), halcon ? "#000000" : swat ? "#3a4a1a" : equipo === "poli" ? "#1e4fd8" : "#333333"); n.scale.set(3, .75, 1); n.position.y = 2.6; g.add(n); g.userData.nombre = n; if (clase === "dios") { n.position.y = 2.95; n.material.color.setHex(0xffe9a0); }
   escena.add(g); return g;
 }
 // Animación de caminar: balancea piernas y brazos según la velocidad
@@ -2543,7 +2559,7 @@ function animarMuneco(m, vel, t) {
 const miId = Math.random().toString(36).slice(2, 9);
 let clase = "poli", equipo = "poli", jug = {}, yo = null, jugando = false, online = false, soyHost = false, canal = null, codigo = "", fin = 0, botin = 0, inicioT = 0;
 const miNombre = () => (DB.nombre || (clase === "halcon" ? "Halcón" : clase === "swat" ? "SWAT" : equipo === "poli" ? "Poli" : "Ladrón")).slice(0, 14);
-const ICONO = c => c === "usyd" ? "🏍️" : c === "secreto" ? "🕶️" : c === "presidente" ? "🇦🇷" : c === "halcon" ? "🦅" : c === "swat" ? "🪖" : c === "investigador" ? "🕵️" : c === "poli" ? "👮" : "🦹";
+const ICONO = c => c === "dios" ? "✨" : c === "usyd" ? "🏍️" : c === "secreto" ? "🕶️" : c === "presidente" ? "🇦🇷" : c === "halcon" ? "🦅" : c === "swat" ? "🪖" : c === "investigador" ? "🕵️" : c === "poli" ? "👮" : "🦹";
 const ARMADO = c => c === "swat" || c === "halcon";
 // Uniformes de la policía (se eligen en las taquillas)
 const UNIFORMES = {
@@ -2566,6 +2582,7 @@ const UNIFORMES = {
   montada:   { nom: "Montada (casco de equitación)",   ico: "🐎", camisa: 0x1b2a4a, pantalon: 0xd8d2c0, gorro: 0x111111, charretera: 0xd4af37, letras: "#e8e8e8", extra: "casco", texto: "POLICÍA" },
   usyd:     { nom: "USyD", ico: "🏍️", camisa: 0x0f1a30, pantalon: 0x0f1a30, gorro: 0x0f1a30, charretera: 0xd8ff1a, letras: "#d8ff1a", extra: "usyd", texto: "USyD", oculto: true },
   secreto:  { nom: "Servicio Secreto", ico: "🕶️", camisa: 0x111114, pantalon: 0x111114, gorro: 0x000000, charretera: 0x111114, letras: "#00000000", extra: "traje", texto: " ", oculto: true },
+  dios:     { nom: "Gonza Dios", ico: "✨", camisa: 0xfaf6ea, pantalon: 0xfaf6ea, gorro: 0xffd400, charretera: 0xffd400, letras: "#d4af37", extra: "dios", texto: "GONZA", oculto: true },
   presidente:{ nom: "Traje presidencial", ico: "🇦🇷", camisa: 0x15151c, pantalon: 0x15151c, gorro: 0x000000, charretera: 0x15151c, letras: "#00000000", extra: "banda", texto: " ", oculto: true },
   motorista:{ nom: "Motorista",          ico: "⛑️", camisa: 0x1b2a4a, pantalon: 0x111111, gorro: 0xffffff, charretera: 0x5ec8f2, letras: "#e8e8e8", extra: "casco" },
 };
@@ -3724,7 +3741,7 @@ function empezar(finTs) {
   CURSO.id = null;
   CONVOY.activo = false;
   ADMIN.extra = 0; PGOB.b = false;
-  ADMIN.pres = clase === "presidente" && esGonza(); if (clase === "presidente" && !ADMIN.pres) { clase = "poli"; equipo = "poli"; } ADMIN.orden = "seguir"; ADMIN.ancla = null;
+  ADMIN.pres = clase === "presidente" && esGonza(); if (clase === "presidente" && !ADMIN.pres) { clase = "poli"; equipo = "poli"; } if (clase === "dios" && !esGonza()) { clase = "poli"; equipo = "poli"; } ADMIN.orden = "seguir"; ADMIN.ancla = null;
   $("menu").classList.add("oculto"); $("sala").classList.add("oculto"); $("fin").classList.add("oculto");
   for (const s of Object.values(jug)) if (s.mesh) escena.remove(s.mesh);
   modoCam = 0;
@@ -3989,13 +4006,13 @@ function loop(t) {
       const f = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0) - joy.y;
       const r = (teclas.KeyD || teclas.ArrowRight ? 1 : 0) - (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) + joy.x;
       const corre = teclas.ShiftLeft || teclas.ShiftRight || Math.hypot(joy.x, joy.y) > .9;
-      const vel = (yo.equipo === "poli" ? 6.5 : 6.2) * (corre ? 1.5 : 1) * (yo.div === "motorizada" ? 1.1 : 1) * (Date.now() < rapidoHasta ? 1.25 : 1) * (ADMIN.rapido ? 2 : 1);
+      const vel = (yo.equipo === "poli" ? 6.5 : 6.2) * (corre ? 1.5 : 1) * (yo.div === "motorizada" ? 1.1 : 1) * (Date.now() < rapidoHasta ? 1.25 : 1) * (ADMIN.rapido ? 2 : 1) * (yo.clase === "dios" ? 1.4 : 1);
       mover(yo, -Math.sin(yaw) * f + Math.cos(yaw) * r, -Math.cos(yaw) * f - Math.sin(yaw) * r, vel, dt);
     } else if (teclas.KeyW || joy.y) { yo.x += (Math.random() - .5) * .02; }
     // Cerca de alguien / de algo
     let pista = "", objetivo = null;
     if (yo.equipo === "poli") {
-      for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso && Math.hypot(s.x - yo.x, s.z - yo.z) < ATRAPA * (yo.div === "canes" ? 1.6 : 1)) objetivo = s;
+      for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso && Math.hypot(s.x - yo.x, s.z - yo.z) < ATRAPA * (yo.div === "canes" ? 1.6 : 1) * (yo.clase === "dios" ? 1.8 : 1)) objetivo = s;
       if (miAuto) { objetivo = null;
         for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso && Math.hypot(s.x - yo.x, s.z - yo.z) < 2.8) objetivo = s;
         if (objetivo && Math.abs(miAuto.vel) > 3) accionPedida = true; }
@@ -4751,7 +4768,7 @@ fusionarEstaticos();
 requestAnimationFrame(loop);
 
 // ================== MENÚ ==================
-setInterval(() => { const r = $("rol-presi"); if (r) r.style.display = esGonza() ? "" : "none"; }, 1000);
+setInterval(() => { for (const id of ["rol-presi", "rol-dios"]) { const r = $(id); if (r) r.style.display = esGonza() ? "" : "none"; } }, 1000);
 document.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { clase = b.dataset.e; equipo = clase === "ladron" ? "ladron" : "poli"; document.querySelectorAll("[data-e]").forEach(x => x.classList.toggle("on", x === b)); });
 const nuevoCodigo = () => Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
 function nuevaRondaLibre() {
