@@ -237,6 +237,14 @@
     <button id="ch-x" style="margin-top:12px;width:100%;padding:8px;border:0;border-radius:10px;background:#ffffff22;color:#fff;font-weight:800">Cerrar</button>
   </div>
 </div>
+<div id="subte" style="display:none;position:fixed;inset:0;z-index:20;background:#000c;overflow:auto;padding:16px">
+  <div style="max-width:420px;margin:0 auto;background:#10223a;border:2px solid #2a6ab0;border-radius:16px;padding:16px;text-align:center">
+    <h2 style="margin:0 0 4px">🚇 Subte</h2><div style="font-size:12px;opacity:.75;margin-bottom:10px">¿A qué estación vas?</div>
+    <div id="sb-lista" style="display:grid;gap:6px"></div>
+    <button onclick="document.getElementById('subte').style.display='none'" style="margin-top:12px;width:100%;padding:8px;border:0;border-radius:10px;background:#ffffff22;color:#fff;font-weight:800">Cerrar</button>
+  </div>
+</div>
+<div id="sb-negro" style="display:none;position:fixed;inset:0;z-index:25;background:#000;color:#9fd0ff;font:800 22px system-ui;align-items:center;justify-content:center"></div>
 <div id="despacho" style="display:none;position:fixed;inset:0;z-index:20;background:#000c;overflow:auto;padding:16px">
   <div style="max-width:480px;margin:0 auto;background:#2a1418;border:2px solid #d4af37;border-radius:16px;padding:16px;text-align:center">
     <h2 style="margin:0 0 4px">🏛️ Despacho Presidencial</h2>
@@ -442,7 +450,8 @@ function generarCiudad() {
 const RESERVADOS = [ { x1: -28, x2: -12, z1: 44, z2: 60 },   // manzana del Hotel Plaza
  { x1: -84, x2: 84, z1: -28, z2: -12 },   // fila de manzanas libre para la autopista
   { x1: -52, x2: -36, z1: -4, z2: 12 }, { x1: -76, x2: -60, z1: -4, z2: 12 }, { x1: 20, x2: 36, z1: -4, z2: 12 }, { x1: 39, x2: 49, z1: -48, z2: -40 },
-  { x1: 20, x2: 36, z1: -76, z2: -60 } ];   // manzana de la Catedral
+  { x1: 20, x2: 36, z1: -76, z2: -60 },
+  { x1: -76, x2: -60, z1: 68, z2: 84 }, { x1: 44, x2: 60, z1: 44, z2: 60 } ];   // bomberos y hospital   // manzana de la Catedral
 function poner(e) { if (!RESERVADOS.some(R => e.x1 < R.x2 + 2 && e.x2 > R.x1 - 2 && e.z1 < R.z2 + 2 && e.z2 > R.z1 - 2)) edificios.push(e); }
 generarCiudad();
 // Aeropuerto, afuera de la ciudad hacia el este (se entra por la calle z = 16)
@@ -1597,6 +1606,180 @@ function actualizarPatrullaUsyd(t) {
       if (!((capturas[s.id] || 0) > Date.now()) && yo && yo.equipo === "poli") feed(`🏍️ La USyD vio a ${s.nombre} y lo marcó`);
       capturas[s.id] = Math.max(capturas[s.id] || 0, Date.now() + 8000); }
   });
+}
+// ================== BOMBEROS, HOSPITAL, SUBTE Y CLIMA ==================
+// Cuartel de bomberos (manzana x -76..-60, z 68..84) y hospital (manzana x 44..60, z 44..60), en dos plazas que se reservaron.
+// Cada 2,5 minutos se prende fuego un edificio de la ciudad: sale la autobomba del cuartel y la ambulancia del hospital,
+// van por las calles, apagan el incendio con agua y vuelven. Todo sale de la hora, así todos los jugadores lo ven igual.
+const BOMB = { x1: -75, x2: -61, z1: 69, z2: 83, salida: { x: -68, z: 64 } };
+const HOSP = { x1: 45, x2: 59, z1: 45, z2: 59, salida: { x: 52, z: 64 }, recep: { x: 52, z: 56.2 } };
+const INCENDIO = { ciclo: 150000, t0: -1, ruta: null, rutaA: null, fuego: null, edif: null, vel: 11 };
+function vehiculoEmergencia(tipo) {
+  const g = new THREE.Group(), L = c => new THREE.MeshLambertMaterial({ color: c }), bomba = tipo === "bomba";
+  const cuerpo = L(bomba ? 0xc8141e : 0xf4f4f4), vid = L(0x10161e);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.9, 2.2), cuerpo); cab.position.set(0, 1.35, 2.4); g.add(cab);
+  const parab = new THREE.Mesh(new THREE.BoxGeometry(2.1, .8, .05), vid); parab.position.set(0, 1.85, 3.52); g.add(parab);
+  const caja = new THREE.Mesh(new THREE.BoxGeometry(2.4, bomba ? 1.8 : 2.3, bomba ? 5 : 3.6), cuerpo); caja.position.set(0, bomba ? 1.3 : 1.55, bomba ? -1.2 : -.6); g.add(caja);
+  const franja = new THREE.Mesh(new THREE.BoxGeometry(2.42, .22, bomba ? 7.2 : 5.8), L(bomba ? 0xf2f2f2 : 0xd01020)); franja.position.set(0, 1, bomba ? -.1 : .4); g.add(franja);
+  if (bomba) { const esc = new THREE.Mesh(new THREE.BoxGeometry(.7, .2, 6), L(0xc0c4c8)); esc.position.set(0, 2.35, -.6); g.add(esc);
+    for (let k = 0; k < 10; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(.72, .06, .06), L(0x8a8f96)); p.position.set(0, 2.45, -3.4 + k * .6); esc.parent.add(p); }
+    for (const x of [-1.22, 1.22]) for (const z of [-2.8, -1.2, .4]) { const pu = new THREE.Mesh(new THREE.BoxGeometry(.04, 1.2, 1.3), L(0xd8d8d8)); pu.position.set(x, 1.4, z); g.add(pu); } }
+  else { const cruz = textura((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "#d01020"; c.fillRect(w * .4, h * .15, w * .2, h * .7); c.fillRect(w * .15, h * .4, w * .7, h * .2); }, 64, 64);
+    for (const x of [-1.21, 1.21]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: cruz })); m.position.set(x, 1.9, -.6); m.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); } }
+  const texN = textura((c, w, h) => { c.fillStyle = bomba ? "#c8141e" : "#ffffff"; c.fillRect(0, 0, w, h); c.fillStyle = bomba ? "#ffffff" : "#d01020"; c.font = "bold 44px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(bomba ? "BOMBEROS" : "AMBULANCIA", w / 2, h / 2); }, 320, 64);
+  for (const x of [-1.21, 1.21]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .48), new THREE.MeshBasicMaterial({ map: texN })); m.position.set(x, bomba ? 1.5 : .62, bomba ? -1.2 : -.6); m.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m); }
+  for (const [x, z] of [[-1, 2.4], [1, 2.4], [-1, -2.2], [1, -2.2]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.48, .48, .35, 12), L(0x111111)); r.rotation.z = Math.PI / 2; r.position.set(x * 1.1, .48, z); g.add(r); }
+  const rojo = new THREE.Mesh(new THREE.BoxGeometry(.6, .18, .3), new THREE.MeshBasicMaterial({ color: 0xff2020 })), azul = new THREE.Mesh(new THREE.BoxGeometry(.6, .18, .3), new THREE.MeshBasicMaterial({ color: bomba ? 0xff2020 : 0x2060ff }));
+  rojo.position.set(-.5, 2.38, 2.4); azul.position.set(.5, 2.38, 2.4); g.add(rojo, azul); g.userData = { rojo, azul };
+  g.visible = false; escena.add(g); return g;
+}
+{
+  const L = c => new THREE.MeshLambertMaterial({ color: c });
+  const caja = (x1, z1, x2, z2, h, c, choque = true, y0 = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, h, z2 - z1), typeof c === "number" ? L(c) : c); m.position.set((x1 + x2) / 2, y0 + h / 2, (z1 + z2) / 2); escena.add(m); if (choque && y0 < 1) edificios.push({ x1, z1, x2, z2, h }); return m; };
+  const tex = (txt, fondo, letra, w = 512) => textura((c, W, H) => { c.fillStyle = fondo; c.fillRect(0, 0, W, H); c.fillStyle = letra; c.font = "bold 48px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(txt, W / 2, H / 2); }, w, 80);
+  // ---- Cuartel de bomberos: ladrillo, dos portones rojos que dan a la calle (norte), torre de mangueras ----
+  const B = BOMB; caja(B.x1, B.z1 + 3, B.x2, B.z2, 7, 0x9a3a2a);
+  for (const x of [-71, -65]) { caja(x - 2.2, B.z1 + 2.9, x + 2.2, B.z1 + 3, 4.2, 0xd01020, false); for (let k = 1; k < 5; k++) caja(x - 2.2, B.z1 + 2.85, x + 2.2, B.z1 + 2.9, .05, 0x9a0a10, false, k * .85); }
+  caja(B.x2 - 3, B.z2 - 3, B.x2, B.z2, 13, 0x8a3226);
+  const cb = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.5), new THREE.MeshBasicMaterial({ map: tex("🚒 BOMBEROS VOLUNTARIOS", "#c8141e", "#ffffff", 768) })); cb.position.set(-68, 5.6, B.z1 + 2.88); cb.rotation.y = Math.PI; escena.add(cb);
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(14, 3), L(0x44464c)); pl.rotation.x = -Math.PI / 2; pl.position.set(-68, .03, B.z1 + 1.4); escena.add(pl);
+  const autob = vehiculoEmergencia("bomba"); autob.visible = true; autob.position.set(-65, 0, B.z1 + 2.2); autob.rotation.y = Math.PI; INCENDIO.estacionada = autob;
+  // ---- Hospital: blanco con cruz roja, entrada con alero al sur, recepción y camas adentro, helipuerto en el techo ----
+  const H = HOSP, g4 = .4, blanco = L(0xf2f2f0);
+  caja(H.x1, H.z1, H.x2, H.z1 + g4, 9, blanco); caja(H.x1, H.z1, H.x1 + g4, H.z2, 9, blanco); caja(H.x2 - g4, H.z1, H.x2, H.z2, 9, blanco);
+  caja(H.x1, H.z2 - g4, 50.8, H.z2, 9, blanco); caja(53.2, H.z2 - g4, H.x2, H.z2, 9, blanco); caja(50.8, H.z2 - g4, 53.2, H.z2, 6.2, blanco, false, 2.8);
+  caja(H.x1 - .3, H.z1 - .3, H.x2 + .3, H.z2 + .3, .4, 0xd8dce0, false, 9);
+  for (let p = 0; p < 2; p++) for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, .05), new THREE.MeshLambertMaterial({ color: 0x9fd4ff, emissive: 0x1a3050 })); v.position.set(H.x1 + 1.8 + i * 2.6 + (i > 1 ? 1.6 : 0), 4 + p * 3, H.z2 + .03); if (i !== 2) escena.add(v); }
+  const cruzT = textura((c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "#d01020"; c.fillRect(w * .38, h * .1, w * .24, h * .8); c.fillRect(w * .1, h * .38, w * .8, h * .24); }, 64, 64);
+  const cr = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: cruzT })); cr.position.set(52, 7.2, H.z2 + .04); escena.add(cr);
+  const ch = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.3), new THREE.MeshBasicMaterial({ map: tex("🏥 HOSPITAL MUNICIPAL", "#ffffff", "#d01020", 768) })); ch.position.set(52, 4.4, H.z2 + .05); escena.add(ch);
+  caja(49.5, H.z2, 54.5, H.z2 + 3, .25, 0xd8dce0, false, 3);
+  const piso = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 13.2), new THREE.MeshPhongMaterial({ color: 0xe8f0f0, shininess: 60 })); piso.rotation.x = -Math.PI / 2; piso.position.set(52, .03, 52); escena.add(piso);
+  caja(50, 54.6, 54, 55.4, 1.1, 0x5a9ab0);   // mostrador de la recepción
+  for (let k = 0; k < 3; k++) { const x = H.x1 + 2 + k * 3.4; caja(x - .5, H.z1 + .6, x + .5, H.z1 + 2.6, .6, 0xf4f4f4); caja(x - .5, H.z1 + .6, x + .5, H.z1 + 1, .9, 0x8ab0c8, false);
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(.5, .4, .1), new THREE.MeshBasicMaterial({ color: 0x30ff80 })); mon.position.set(x + .9, 1.4, H.z1 + .8); escena.add(mon); }
+  const enf = new THREE.Mesh(new THREE.BoxGeometry(.5, 1.6, .3), L(0x7ac8c0)); enf.position.set(52, .8, 54); escena.add(enf);
+  const cab = new THREE.Mesh(new THREE.SphereGeometry(.19, 10, 8), L(0xe0ac7e)); cab.position.set(52, 1.8, 54); escena.add(cab);
+  const ce = cartel("Enfermera", "#5a9ab0"); ce.scale.set(2, .5, 1); ce.position.set(52, 2.4, 54); escena.add(ce);
+  const l = new THREE.PointLight(0xf0ffff, 1.4, 14, 1.4); l.position.set(52, 6, 52); escena.add(l);
+  const hp = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, .1, 24), L(0x2a2a2a)); hp.position.set(52, 9.45, 52); escena.add(hp);
+  const hl = cartel("H", "#2a2a2a"); hl.scale.set(2.4, 2.4, 1); hl.position.set(52, 9.8, 52); escena.add(hl);
+  const amb = vehiculoEmergencia("ambulancia"); amb.visible = true; amb.position.set(57, 0, 62.4); amb.rotation.y = -Math.PI / 2; INCENDIO.ambEstac = amb;
+}
+// Candidatos a incendio: edificios altos de la ciudad que tienen un punto de calle cerca
+function prepararIncendios() {
+  if (!CALLES_AUTO.nodos) prepararCalles();
+  INCENDIO.cand = [];
+  for (const n of CALLES_AUTO.nodos) { if (Math.abs(n.x) > 80 || Math.abs(n.z) > 80) continue;
+    let mejor = null, dm = 14; for (const e of edificios) { if (e.arbol || e.h < 6 || e.x2 - e.x1 > 20 || e.x2 - e.x1 < 4 || e.z2 - e.z1 < 4) continue; const d = Math.hypot((e.x1 + e.x2) / 2 - n.x, (e.z1 + e.z2) / 2 - n.z); if (d < dm) { dm = d; mejor = e; } }
+    if (mejor) INCENDIO.cand.push({ n, e: mejor }); }
+}
+function crearFuego() {
+  const g = new THREE.Group(), mats = [0xff3a00, 0xff8a00, 0xffd000].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .85, depthWrite: false }));
+  for (let i = 0; i < 18; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.4, 6), mats[i % 3]); f.userData.f = i / 18; g.add(f); }
+  const humo = new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: .55, depthWrite: false });
+  for (let i = 0; i < 10; i++) { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), humo); h.userData.h = i / 10; g.add(h); }
+  const luz = new THREE.PointLight(0xff6a20, 3, 30, 1.5); g.add(luz); g.userData.luz = luz;
+  const agua = new THREE.Group(); const ma = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: .7 });
+  for (let i = 0; i < 16; i++) { const a = new THREE.Mesh(new THREE.SphereGeometry(.12, 6, 4), ma); a.userData.k = i / 16; agua.add(a); } escena.add(agua); agua.visible = false; g.userData.agua = agua;
+  escena.add(g); return g;
+}
+function rutaLargo(R) { const l = [0]; for (let i = 1; i < R.length; i++) l.push(l[i - 1] + Math.hypot(R[i].x - R[i - 1].x, R[i].z - R[i - 1].z)); return l; }
+function sobreRuta(R, L, d) { d = Math.max(0, Math.min(L[L.length - 1], d)); let i = 1; while (i < L.length - 1 && L[i] < d) i++;
+  const a = R[i - 1], b = R[i], f = (d - L[i - 1]) / Math.max(.01, L[i] - L[i - 1]); return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, h: Math.atan2(b.x - a.x, b.z - a.z) }; }
+function actualizarIncendio(t) {
+  const I = INCENDIO; if (!jugando) return;
+  if (!I.cand) { prepararIncendios(); I.fuego = crearFuego(); I.fuego.visible = false; I.bomba = vehiculoEmergencia("bomba"); I.amb = vehiculoEmergencia("ambulancia"); }
+  if (!I.cand.length) return;
+  const ahora = Date.now(), t0 = Math.floor(ahora / I.ciclo) * I.ciclo, s = (ahora - t0) / 1000;
+  if (t0 !== I.t0) {   // nuevo incendio
+    I.t0 = t0; const c = I.cand[Math.floor(t0 / I.ciclo) % I.cand.length]; I.edif = c.e; I.nodo = c.n;
+    I.ruta = rutaAuto(BOMB.salida, c.n); I.rutaA = rutaAuto(HOSP.salida, c.n);
+    if (I.ruta) { I.ruta = [BOMB.salida, ...I.ruta]; I.largo = rutaLargo(I.ruta); }
+    if (I.rutaA) { I.rutaA = [HOSP.salida, ...I.rutaA]; I.largoA = rutaLargo(I.rutaA); }
+    I.avisado = false; }
+  if (!I.ruta) return;
+  const e = I.edif, ex = (e.x1 + e.x2) / 2, ez = (e.z1 + e.z2) / 2;
+  const tViaje = I.largo[I.largo.length - 1] / I.vel, llega = 4 + tViaje, apaga = llega + 14, vuelve = apaga + tViaje + 2;
+  const prendido = s > 1 && s < apaga, dist = yo ? Math.round(Math.hypot(ex - yo.x, ez - yo.z)) : 0;
+  if (prendido && !I.avisado) { I.avisado = true; feed(`🔥 ¡Incendio en la ciudad! (${dist} m) Salen los bomberos y la ambulancia`); beep(880, .15, "square", .03); }
+  // Fuego en el techo y en la fachada; se va achicando cuando tiran agua
+  const F = I.fuego; F.visible = prendido;
+  if (prendido) { const fuerza = s < llega ? 1 : Math.max(.15, 1 - (s - llega) / 14); F.position.set(ex, e.h, ez); const ancho = Math.min(e.x2 - e.x1, e.z2 - e.z1) / 2;
+    for (const m of F.children) { if (m.userData.f !== undefined) { const f = m.userData.f, a = f * 40; m.position.set(Math.cos(a) * ancho * (f % .5) * 1.6, .8 + Math.sin(t / 90 + a) * .3, Math.sin(a) * ancho * (f % .5) * 1.6); m.scale.set(fuerza, fuerza * (1 + Math.sin(t / 70 + a) * .3), fuerza); }
+      else if (m.userData.h !== undefined) { const k = (m.userData.h + t / 4000) % 1; m.position.set(Math.sin(k * 7) * 1.5, 2 + k * 14, Math.cos(k * 5)); m.scale.setScalar((1 + k * 3) * (.5 + fuerza * .5)); } }
+    F.userData.luz.intensity = 2 + Math.sin(t / 60) * .8; }
+  // Autobomba y ambulancia: van por las calles, se quedan durante el incendio y vuelven
+  const mover = (v, R, L, est) => { const T = L[L.length - 1];
+    if (s < 4 || s > vuelve) { v.visible = false; est.visible = true; return null; }
+    est.visible = false; v.visible = true;
+    const d = s < llega ? (s - 4) * I.vel : s < apaga ? T : T - (s - apaga) * I.vel;
+    const p = sobreRuta(R, L, d); v.position.set(p.x, 0, p.z); v.rotation.y = s >= apaga ? p.h + Math.PI : p.h;
+    const on = Math.floor(t / 150) % 2; v.userData.rojo.visible = !!on; v.userData.azul.visible = !on; return p; };
+  const pb = mover(I.bomba, I.ruta, I.largo, I.estacionada);
+  if (I.rutaA) mover(I.amb, I.rutaA, I.largoA, I.ambEstac);
+  // Chorro de agua de la autobomba al fuego
+  const A = F.userData.agua; A.visible = !!pb && s >= llega && s < apaga;
+  if (A.visible) for (const a of A.children) { const k = (a.userData.k + t / 600) % 1; a.position.set(pb.x + (ex - pb.x) * k, 2.6 + Math.sin(k * Math.PI) * 4 + (e.h - 2.6) * k, pb.z + (ez - pb.z) * k); }
+  if (s >= apaga && s < apaga + .1 && yo) feed("🚒 Los bomberos apagaron el incendio");
+  if (yo && prendido && dist < 30) return `🔥 Incendio a ${dist} m: ${s < llega ? "los bomberos están en camino" : "los bomberos lo están apagando"}`;
+  return "";
+}
+// Hospital: en la recepción te atienden (curás toda la resistencia)
+function actualizarHospital() {
+  if (!yo || yo.preso || miAuto) return "";
+  if (Math.hypot(yo.x - HOSP.recep.x, yo.z - HOSP.recep.z) < 2) {
+    if (accionPedida) { accionPedida = false; yo.res = 100; grande("🏥 \"Listo, ya estás como nuevo\"", "#7ac8c0"); beep(660, .1, "sine"); setTimeout(() => beep(990, .15, "sine"), 120); }
+    return "🏥 E: que te atiendan en el hospital (resistencia al 100%)"; }
+  return "";
+}
+// ---- Subte: 4 estaciones en plazas; con E elegís a dónde viajar ----
+const SUBTE = { estaciones: [{ nom: "Plaza Sur", x: -44, z: 70 }, { nom: "Plaza Oeste", x: -20, z: -2 }, { nom: "Plaza Central", x: 4, z: -2 }, { nom: "Plaza Este", x: 28, z: 22 }], viajando: 0 };
+{
+  const L = c => new THREE.MeshLambertMaterial({ color: c });
+  for (const E of SUBTE.estaciones) {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, .2, 3), L(0x3a3d44)); base.position.set(E.x, .1, E.z); escena.add(base);
+    const esc = new THREE.Mesh(new THREE.BoxGeometry(1.8, .05, 2.4), L(0x111111)); esc.position.set(E.x, .22, E.z); escena.add(esc);
+    for (const x of [-1.15, 1.15]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.1, 1, 3), L(0x2a6ab0)); b.position.set(E.x + x, .7, E.z); escena.add(b); }
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 3, 6), L(0x8a8f99)); p.position.set(E.x + 1.4, 1.5, E.z - 1.4); escena.add(p);
+    const tex = textura((c, w, h) => { c.fillStyle = "#2a6ab0"; c.beginPath(); c.arc(w / 2, h / 2, w / 2 - 2, 0, 7); c.fill(); c.fillStyle = "#fff"; c.font = "bold 40px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("S", w / 2, h / 2 + 2); }, 64, 64);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })); s.scale.set(.9, .9, 1); s.position.set(E.x + 1.4, 3.2, E.z - 1.4); escena.add(s);
+    const c = cartel("🚇 SUBTE · " + E.nom, "#2a6ab0"); c.scale.set(4.4, 1.1, 1); c.position.set(E.x, 2.4, E.z); escena.add(c);
+    edificios.push({ x1: E.x + 1.3, x2: E.x + 1.5, z1: E.z - 1.5, z2: E.z - 1.3, h: 3, arbol: true });
+  }
+}
+function abrirSubte(i) { document.exitPointerLock?.(); const d = $("subte"); d.style.display = "block";
+  $("sb-lista").innerHTML = SUBTE.estaciones.map((E, k) => k === i ? "" : `<button data-k="${k}" style="padding:10px;border:0;border-radius:10px;background:#2a6ab0;color:#fff;font-weight:800">🚇 ${E.nom}</button>`).join("");
+  $("sb-lista").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const E = SUBTE.estaciones[+b.dataset.k]; d.style.display = "none";
+    const n = $("sb-negro"); n.textContent = "🚇 Viajando a " + E.nom + "..."; n.style.display = "flex"; beep(300, .3, "sine", .03);
+    setTimeout(() => { if (yo) { const l = lugarLibre({ x: E.x, z: E.z + 2.4 }, 1.5); yo.x = yo.tx = l.x; yo.z = yo.tz = l.z; } n.style.display = "none"; grande("🚇 Llegaste a " + E.nom, "#9fd0ff"); }, 1800); }); }
+function actualizarSubte() {
+  if (!yo || yo.preso || miAuto || yo.esposado) return "";
+  const i = SUBTE.estaciones.findIndex(E => Math.hypot(yo.x - E.x, yo.z - E.z) < 2.4); if (i < 0) return "";
+  if (accionPedida) { accionPedida = false; abrirSubte(i); }
+  return "🚇 E: tomar el subte";
+}
+// ---- Clima: cada 6 minutos hay 2 de tormenta (lluvia, cielo más oscuro y relámpagos), igual para todos ----
+const CLIMA = { lluvia: false, gotas: null, flash: 0, prox: 0, fondo: escena.background.clone(), niebla: escena.fog.color.clone() };
+{
+  const N = ES_TACTIL ? 700 : 1500, pos = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) { const x = (Math.random() - .5) * 60, y = Math.random() * 30, z = (Math.random() - .5) * 60; pos.set([x, y, z, x, y - .7, z], i * 6); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  CLIMA.gotas = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x9fb8d8, transparent: true, opacity: .55 })); CLIMA.gotas.visible = false; CLIMA.gotas.frustumCulled = false; escena.add(CLIMA.gotas);
+}
+function actualizarClima(dt) {
+  const C = CLIMA, s = Date.now() / 1000 % 360, llueve = s > 240;
+  if (llueve !== C.lluvia) { C.lluvia = llueve; C.gotas.visible = llueve;
+    if (jugando) feed(llueve ? "🌧️ Se largó una tormenta" : "🌤️ Paró de llover");
+    escena.background.copy(llueve ? new THREE.Color(0x10141c) : C.fondo); escena.fog.color.copy(llueve ? new THREE.Color(0x1a2028) : C.niebla); }
+  if (!llueve) return;
+  C.gotas.position.set(camara.position.x, camara.position.y - 12, camara.position.z);
+  const p = C.gotas.geometry.attributes.position, a = p.array;
+  for (let i = 0; i < a.length; i += 6) { a[i + 1] -= 40 * dt; a[i + 4] -= 40 * dt; if (a[i + 1] < 0) { a[i + 1] += 30; a[i + 4] += 30; } }
+  p.needsUpdate = true;
+  // Relámpagos
+  if (Date.now() > C.prox) { C.prox = Date.now() + 6000 + Math.random() * 10000; C.flash = .25; setTimeout(() => beep(55, .6, "sawtooth", .03), 400 + Math.random() * 900); }
+  if (C.flash > 0) { C.flash -= dt; escena.background.setHex(C.flash > .12 || C.flash < .05 ? 0x8a96b0 : 0x10141c); if (C.flash <= 0) escena.background.setHex(0x10141c); }
 }
 // ================== SERVICIO PENITENCIARIO (complejo con interior) ==================
 // Muro alto con alambre, torres de vigilancia, patio, y un pabellón con interior: guardia de entrada con mostrador,
@@ -4000,7 +4183,7 @@ function loop(t) {
     if (autoPedido) { if (miAuto) bajarAuto(); else if (autoCerca) subirAuto(autoCerca); }
     autoPedido = false;
     if (!miAuto) CHOFER.ruta = null;
-    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); SS.usyd = actualizarUsyd(); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
+    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); { const u = actualizarUsyd(), f = actualizarIncendio(t), h = actualizarHospital(), b = actualizarSubte(); SS.usyd = h || b || u || f; } actualizarClima(dt); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
     if (miAuto) { if (!(miAuto.presi && CHOFER.ruta && conduceChofer(miAuto, dt))) manejar(miAuto, dt); }
     else if (!yo.preso && Date.now() >= aturdidoHasta && Date.now() >= dormirHasta) {
       const f = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0) - joy.y;
