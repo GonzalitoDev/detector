@@ -14,6 +14,9 @@
   #barras { top: 10px; right: 12px; width: 190px; font-size: 12px; font-weight: 700; }
   .barra { height: 10px; background: #0008; border-radius: 6px; overflow: hidden; margin: 2px 0 7px; border: 1px solid #fff3; }
   .barra i { display: block; height: 100%; width: 100%; border-radius: 6px; transition: width .2s; }
+  #radio { left: 12px; top: 120px; max-width: min(360px, 70vw); background: #0d1a10cc; border: 1px solid #3a6; border-radius: 10px; padding: 6px 10px; font: 12px/1.4 ui-monospace, monospace; color: #bfffc8; display: none; }
+  #radio div + div { opacity: .6; }
+  #b-sir { right: 24px; bottom: 210px; } #b-esc { right: 104px; bottom: 194px; } #b-boc { right: 184px; bottom: 194px; }
   #llamado { top: 64px; left: 50%; transform: translateX(-50%); background: #b0141bdd; padding: 8px 16px; border-radius: 12px; font-weight: 800; text-align: center; max-width: 92vw; display: none; }
   #pista { bottom: 120px; left: 50%; transform: translateX(-50%); font-weight: 800; font-size: 16px; text-align: center; white-space: nowrap; }
   #grande { top: 38%; left: 50%; transform: translate(-50%, -50%) scale(.6); font-size: clamp(26px, 6vw, 46px); font-weight: 900; opacity: 0; text-align: center; transition: .35s; }
@@ -39,7 +42,7 @@
 <div id="menu">
   <h1>🚒 Bomberos Voluntarios</h1>
   <p>Suena la sirena del cuartel. Subite a la autobomba, llegá al incendio, conectá la manguera y apagá el fuego antes de que se queme la casa. Si hay vecinos atrapados, sacalos y llevalos a la ambulancia.</p>
-  <div class="teclas">WASD: caminar / manejar · Mouse: mirar · Shift: correr<br>Click o Espacio (mantener): tirar agua · E: manguera, rescatar, oxígeno · F: subir o bajar de la autobomba</div>
+  <div class="teclas">WASD: caminar / manejar · Mouse: mirar · Shift: correr<br>Click o Espacio (mantener): tirar agua · E: manguera, rescatar, oxígeno · F: subir o bajar de la autobomba<br>Y: sirena (ululante / yelp / dos tonos) · H: bocina · L: escalera mecánica · E en un hidrante: cargar agua</div>
   <button class="btn" id="jugar">🔥 ¡A trabajar!</button>
   <div id="record" style="opacity:.8"></div>
   <a class="volver" href="index.html">← Volver al menú</a>
@@ -52,9 +55,10 @@
 </div>
 <div class="hud" id="llamado"></div>
 <div class="hud" id="pista"></div>
+<div class="hud" id="radio"></div>
 <div class="hud" id="grande"></div>
 <div class="hud" id="mira"></div>
-<div id="tactil"><div id="joy"><i></i></div><button class="tb" id="b-agua">💧</button><button class="tb" id="b-e">E</button><button class="tb" id="b-f">🚒</button><button class="tb" id="b-run">🏃</button></div>
+<div id="tactil"><div id="joy"><i></i></div><button class="tb" id="b-agua">💧</button><button class="tb" id="b-e">E</button><button class="tb" id="b-f">🚒</button><button class="tb" id="b-run">🏃</button><button class="tb" id="b-sir">🚨</button><button class="tb" id="b-esc">🪜</button><button class="tb" id="b-boc">📯</button></div>
 <script type="module">
 import * as THREE from "./vendor/three.module.js";
 const $ = id => document.getElementById(id);
@@ -167,74 +171,120 @@ const CUARTEL = { x: -80, z: 60 };
   solido(CUARTEL.x, CUARTEL.z - 6, 18.5, 1); solido(CUARTEL.x - 9, CUARTEL.z, 1, 12.5); solido(CUARTEL.x + 9, CUARTEL.z, 1, 12.5);
 }
 
-// ================== PERSONAJES (redondeados, con articulaciones) ==================
+// ================== PERSONAJES (formas orgánicas, con articulaciones) ==================
 function caps(r, l, mat, padre, x = 0, y = 0, z = 0) { return malla(new THREE.CapsuleGeometry(r, l, 6, 14), mat, x, y, z, padre); }
-function esf(r, mat, padre, x = 0, y = 0, z = 0, s = [1, 1, 1]) { const m = malla(new THREE.SphereGeometry(r, 18, 14), mat, x, y, z, padre); m.scale.set(...s); return m; }
+function esf(r, mat, padre, x = 0, y = 0, z = 0, s = [1, 1, 1]) { const m = malla(new THREE.SphereGeometry(r, 20, 14), mat, x, y, z, padre); m.scale.set(...s); return m; }
+function torno(perfil, mat, padre, x = 0, y = 0, z = 0, seg = 24) { return malla(new THREE.LatheGeometry(perfil.map(([r, h]) => new THREE.Vector2(r, h)), seg), mat, x, y, z, padre); }
+// segmento cónico con articulación redonda arriba (muslo, pierna, brazo...)
+function segmento(r1, r2, l, mat, padre, y = 0) { const m = malla(new THREE.CylinderGeometry(r1, r2, l, 16), mat, 0, y - l / 2, 0, padre); esf(r1 * 1.02, mat, padre, 0, y); return m; }
 const PIELES = [0xe8b896, 0xc89270, 0xf2d0b0, 0xa8714a, 0x8a5a3a], PELOS = [0x2a1a10, 0x0e0e0e, 0x5a3a1e, 0xb08a50, 0x8a8a8a];
-function cabeza(g, piel, pelo, y, conPelo = true) {
-  const pm = M(piel, .6), h = new THREE.Group(); h.position.y = y; g.add(h);
-  esf(.17, pm, h, 0, 0, 0, [1, 1.12, 1.02]);
-  esf(.065, pm, h, 0, -.12, .04, [1.25, .8, 1.1]);   // mandíbula
-  for (const s of [-1, 1]) { esf(.032, pm, h, s * .17, 0, 0, [.5, 1, .8]);   // orejas
-    esf(.026, M(0xffffff, .3), h, s * .062, .025, .148); esf(.014, M(0x2a1a10, .2), h, s * .062, .025, .168);   // ojos
-    const ceja = caps(.01, .05, M(pelo, .8), h, s * .062, .075, .155); ceja.rotation.z = Math.PI / 2 + s * .12; }
-  esf(.03, pm, h, 0, -.01, .175, [.8, 1.2, 1]);   // nariz
-  const boca = caps(.011, .05, M(0x9a4a40, .6), h, 0, -.075, .155); boca.rotation.z = Math.PI / 2;
-  if (conPelo) esf(.178, M(pelo, .85), h, 0, .04, -.015, [1, .9, 1]).geometry = new THREE.SphereGeometry(.178, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+function cabeza(g, piel, pelo, y, conPelo = true, barba = false) {
+  const pm = M(piel, .55), h = new THREE.Group(); h.position.y = y; g.add(h);
+  esf(.165, pm, h, 0, .01, 0, [.95, 1.12, 1.02]);                // cráneo
+  esf(.11, pm, h, 0, -.075, .045, [1.15, .95, 1.05]);             // mejillas y mandíbula
+  esf(.05, pm, h, 0, -.15, .085, [1.1, .9, 1]);                   // mentón
+  for (const s of [-1, 1]) {
+    const o = malla(new THREE.TorusGeometry(.028, .012, 8, 14, Math.PI * 1.3), pm, s * .163, -.005, -.005, h); o.rotation.y = s * Math.PI / 2; o.rotation.z = -.9;   // orejas
+    esf(.025, M(0xf6f2ea, .25), h, s * .058, .03, .14, [1.15, .85, .7]);                                                        // ojo
+    esf(.012, M([0x3a2414, 0x2a4a6a, 0x3a5a2a][Math.abs(piel) % 3], .2), h, s * .058, .03, .16);                                // iris
+    esf(.006, M(0x050505, .1), h, s * .058, .03, .171);                                                                          // pupila
+    const parp = new THREE.Mesh(new THREE.SphereGeometry(.027, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), pm); parp.position.set(s * .058, .032, .138); parp.rotation.x = .5; h.add(parp);   // párpado
+    const ceja = caps(.009, .045, M(pelo, .8), h, s * .06, .072, .152); ceja.rotation.z = Math.PI / 2 + s * .15; }
+  const nariz = esf(.024, pm, h, 0, -.02, .168, [.8, 1.25, 1.05]); esf(.016, pm, h, 0, -.045, .175, [1.4, .8, 1]);   // nariz y punta
+  const lab1 = caps(.011, .045, M(0xb06058, .5), h, 0, -.085, .15); lab1.rotation.z = Math.PI / 2;
+  const lab2 = caps(.012, .04, M(0xa05048, .5), h, 0, -.098, .146); lab2.rotation.z = Math.PI / 2;
+  if (barba) { const b = new THREE.Mesh(new THREE.SphereGeometry(.118, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2.4), M(pelo, .9)); b.position.set(0, -.06, .03); b.scale.set(1.08, 1.1, 1.05); h.add(b); }
+  if (conPelo) { const p = new THREE.Mesh(new THREE.SphereGeometry(.172, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9), M(pelo, .85)); p.position.set(0, .03, -.012); p.scale.set(1, 1.05, 1.05); p.rotation.x = -.25; p.castShadow = true; h.add(p); }
   return h;
 }
+// mano con dedos (o guante)
+function mano(padre, mat, y) { const m = new THREE.Group(); m.position.y = y; padre.add(m);
+  esf(.045, mat, m, 0, -.03, 0, [1, 1.1, .55]);
+  for (let i = 0; i < 4; i++) { const d = caps(.011, .045, mat, m, -.027 + i * .018, -.09, .005); d.rotation.x = .25; }
+  const p = caps(.012, .035, mat, m, .045, -.035, .015); p.rotation.z = -.7; return m; }
 // extremidad con articulación: pivote arriba, dos segmentos (muslo/pierna o brazo/antebrazo)
-function extremidad(g, x, y, r, l1, l2, mat1, mat2, pie) {
+function extremidad(g, x, y, r, l1, l2, mat1, mat2, pie, manoMat) {
   const piv = new THREE.Group(); piv.position.set(x, y, 0); g.add(piv);
-  caps(r, l1, mat1, piv, 0, -l1 / 2 - r * .5);
-  const rod = new THREE.Group(); rod.position.y = -l1 - r * .6; piv.add(rod);
-  esf(r * 1.02, mat1, rod);
-  caps(r * .9, l2, mat2 || mat1, rod, 0, -l2 / 2 - r * .3);
-  if (pie) { const p = esf(r * 1.1, pie, rod, 0, -l2 - r * 1.1, r * .9, [1, .6, 1.7]); p.castShadow = true; }
+  segmento(r, r * .82, l1, mat1, piv);
+  const rod = new THREE.Group(); rod.position.y = -l1; piv.add(rod);
+  segmento(r * .84, r * .62, l2, mat2 || mat1, rod);
+  if (pie) { const b = new THREE.Group(); b.position.y = -l2; rod.add(b);
+    torno([[0, 0], [r * 1.05, .02], [r * 1.12, .1], [r * .95, .2], [0, .22]], pie, b, 0, -.07, 0, 16);   // caña de la bota
+    esf(r * 1.1, pie, b, 0, -.04, r * .95, [1, .62, 1.75]);                                                   // puntera
+    malla(new THREE.BoxGeometry(r * 2.2, .03, r * 3.6), M(0x0a0a0a, .9), 0, -.08, r * .6, b); }               // suela
+  if (manoMat) mano(rod, manoMat, -l2);
   return { piv, rod };
 }
+// casco de bombero tradicional (tipo "americano"): cúpula, cresta, ala larga atrás y frontis con número
+function casco(cab, color, numero) {
+  const mat = M(color, .25, .1, { envMapIntensity: 1 }), g = new THREE.Group(); g.position.y = .04; cab.add(g);
+  torno([[0, .2], [.06, .199], [.12, .185], [.17, .15], [.2, .09], [.212, .03], [.215, 0]], mat, g, 0, 0, 0, 28);
+  for (const x of [-.06, .06]) { const c = caps(.012, .3, mat, g, x, .175, -.02); c.rotation.x = Math.PI / 2; }   // nervios
+  const cr = caps(.018, .32, mat, g, 0, .2, -.02); cr.rotation.x = Math.PI / 2;
+  const s = new THREE.Shape(); s.absellipse(0, -.05, .27, .33, 0, Math.PI * 2); const hole = new THREE.Path(); hole.absellipse(0, 0, .2, .2, 0, Math.PI * 2); s.holes.push(hole);
+  const ala = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: true, bevelSize: .008, bevelThickness: .006, bevelSegments: 2, curveSegments: 28 }), mat);
+  ala.rotation.x = Math.PI / 2; ala.position.y = .005; ala.castShadow = true; g.add(ala);
+  const fr = new THREE.Mesh(new THREE.ExtrudeGeometry((() => { const p = new THREE.Shape(); p.moveTo(-.07, 0); p.quadraticCurveTo(-.08, .1, -.03, .12); p.quadraticCurveTo(0, .15, .03, .12); p.quadraticCurveTo(.08, .1, .07, 0); p.lineTo(-.07, 0); return p; })(), { depth: .01, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 2 }),
+    new THREE.MeshStandardMaterial({ map: textura((c, w, h) => { c.fillStyle = "#1c3f78"; c.fillRect(0, 0, w, h); c.fillStyle = "#fff"; c.font = "bold 60px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(numero, w / 2, h * .62); c.font = "bold 16px system-ui"; c.fillText("BOMBEROS", w / 2, h * .22); }, 128, 128), roughness: .4 }));
+  fr.geometry.computeBoundingBox(); const uv = fr.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + .08) / .16, uv.getY(i) / .15);
+  fr.position.set(0, .07, .2); fr.rotation.x = -.35; g.add(fr);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(.21, 22, 8, -1.1, 2.2, 1.45, .5), M(0xd8a040, .05, .2, { transparent: true, opacity: .4 })); visor.position.set(0, -.02, .015); g.add(visor);
+  for (const sx of [-1, 1]) { const b = malla(new THREE.BoxGeometry(.05, .02, .012), M(0xd8e020, .3, 0, { emissive: 0x3a4000 }), sx * .14, .12, .14, g); b.rotation.y = sx * -.7; }   // reflectivos
+  return g;
+}
+function textoPlano(txt, w, h, fondo, letra, padre, x, y, z, ry = 0, tam = 54) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ transparent: !fondo, map: textura((c, W, H) => { if (fondo) { c.fillStyle = fondo; c.fillRect(0, 0, W, H); } c.fillStyle = letra; c.font = `bold ${tam}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(txt, W / 2, H / 2 + 2); }, 512, 128), roughness: .5 }));
+  p.position.set(x, y, z); p.rotation.y = ry; padre.add(p); return p; }
 function crearBombero(nombre, jefe = false) {
   const g = new THREE.Group(), h = [...nombre].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7);
   const piel = PIELES[h % PIELES.length], pelo = PELOS[(h >> 3) % PELOS.length];
-  const tela = M(0xb8924a, .85), negro = M(0x1a1a1a, .7), bota = M(0x111111, .4), guante = M(0x8a6a3a, .8);
-  const refl = M(0xd8e020, .35, .1, { emissive: 0x4a5000, emissiveIntensity: .4 }), plata = M(0xd8d8d8, .25, .6, { emissive: 0x333333 });
-  // piernas con bandas reflectivas
-  const piernas = [-1, 1].map(s => { const e = extremidad(g, s * .11, .95, .085, .38, .36, tela, tela, bota);
-    const b = malla(new THREE.CylinderGeometry(.086, .086, .05, 14), refl, 0, -.2, 0, e.rod); malla(new THREE.CylinderGeometry(.087, .087, .02, 14), plata, 0, -.2, 0, e.rod); return e; });
-  // torso (chaquetón) con bandas
-  const torso = caps(.2, .42, tela, g, 0, 1.28); torso.scale.set(1.05, 1, .82);
-  for (const y of [1.08, 1.42]) { const b = malla(new THREE.CylinderGeometry(.212, .212, .06, 20), refl, 0, y, 0, g); b.scale.set(1.05, 1, .83); const p = malla(new THREE.CylinderGeometry(.214, .214, .024, 20), plata, 0, y, 0, g); p.scale.set(1.05, 1, .83); }
-  malla(new THREE.CylinderGeometry(.015, .015, .5, 6), M(0x777777, .3, .8), 0, 1.3, .17, g);   // cierre
-  // tubo de aire (equipo autónomo) en la espalda
-  const tubo = caps(.1, .4, M(0xc8c8c0, .3, .7), g, 0, 1.32, -.22); malla(new THREE.TorusGeometry(.1, .012, 6, 16), negro, 0, 1.5, -.22, g).rotation.x = Math.PI / 2;
-  for (const s of [-1, 1]) { const c = caps(.025, .45, negro, g, s * .11, 1.35, .14); c.rotation.x = .1; }
-  // brazos
-  const brazos = [-1, 1].map(s => { const e = extremidad(g, s * .27, 1.55, .075, .28, .26, tela, tela);
-    malla(new THREE.CylinderGeometry(.076, .076, .04, 12), refl, 0, -.16, 0, e.rod); esf(.07, guante, e.rod, 0, -.36, 0, [1, 1.2, .9]); e.piv.rotation.z = s * .08; return e; });
-  // cuello y cabeza
-  caps(.07, .06, M(piel, .6), g, 0, 1.73);
-  const cab = cabeza(g, piel, pelo, 1.9, false);
-  // casco curvo con ala y escudo
-  const cascoMat = M(jefe ? 0xf2f2f2 : 0xd8b020, .3, .2);
-  const casco = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2), cascoMat); casco.position.y = .05; casco.castShadow = true; cab.add(casco);
-  const cresta = caps(.03, .22, cascoMat, cab, 0, .23, 0); cresta.rotation.x = Math.PI / 2;
-  const ala = new THREE.Mesh(new THREE.CylinderGeometry(.3, .32, .03, 26), cascoMat); ala.position.set(0, .05, -.04); ala.scale.set(1, 1, 1.2); ala.castShadow = true; cab.add(ala);
-  const escudo = esf(.06, M(0x1c3f78, .4), cab, 0, .16, .19, [1, 1.2, .35]); escudo.rotation.x = -.3;
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(.2, 18, 8, -1.2, 2.4, 1.3, .6), M(0x9a6a20, .1, .3, { transparent: true, opacity: .45 })); visor.position.set(0, .02, .03); cab.add(visor);
+  const tela = M(0xb8924a, .9), tela2 = M(0xa8823e, .9), negro = M(0x161616, .7), bota = M(0x0e0e0e, .35), guante = M(0x7a5a30, .85);
+  const refl = M(0xd8e020, .35, .1, { emissive: 0x4a5000, emissiveIntensity: .5 }), plata = M(0xdedede, .2, .6, { emissive: 0x404040 });
+  const banda = (r, y, padre, sz = 1) => { const a = malla(new THREE.CylinderGeometry(r, r, .052, 22, 1, true), refl, 0, y, 0, padre); a.scale.z = sz; const b = malla(new THREE.CylinderGeometry(r * 1.004, r * 1.004, .02, 22, 1, true), plata, 0, y, 0, padre); b.scale.z = sz; };
+  // piernas (pantalón de estructura) con bandas
+  const piernas = [-1, 1].map(s => { const e = extremidad(g, s * .105, .96, .088, .42, .4, tela2, tela2, bota); banda(.077, -.25, e.rod); return e; });
+  esf(.17, tela2, g, 0, .98, 0, [1.08, .7, .82]);                                   // cadera
+  // chaquetón: torso con forma (cintura, pecho, hombros) y faldón
+  const torso = torno([[.0, -.02], [.2, -.02], [.205, .06], [.19, .2], [.205, .36], [.215, .48], [.2, .56], [.13, .62], [.07, .64], [0, .64]], tela, g, 0, .98, 0, 28); torso.scale.z = .78;
+  const cuello = torno([[.075, 0], [.085, .06], [.095, .1], [.06, .1]], tela, g, 0, 1.6, 0, 18); cuello.scale.z = .9;   // cuello levantado
+  for (const y of [1.1, 1.42]) { banda(.208, y - .98 + .98, g, .78); }
+  for (const s of [-1, 1]) { const a = caps(.018, .42, refl, g, s * .1, 1.32, .16); a.rotation.z = s * .08; }   // bandas verticales del pecho
+  malla(new THREE.CylinderGeometry(.012, .012, .52, 6), M(0x777777, .3, .8), 0, 1.28, .162, g);                  // cierre
+  for (const s of [-1, 1]) { const b = malla(new THREE.BoxGeometry(.11, .1, .03), tela2, s * .12, 1.12, .155, g); b.rotation.y = s * -.2; }   // bolsillos
+  // radio con antena en el pecho y linterna en el hombro
+  malla(new THREE.BoxGeometry(.05, .09, .03), M(0x222222, .5), -.11, 1.47, .16, g); malla(new THREE.CylinderGeometry(.004, .004, .09, 5), negro, -.125, 1.56, .16, g);
+  const lin = malla(new THREE.CylinderGeometry(.025, .03, .1, 10), M(0xf2c200, .4), .13, 1.5, .16, g); lin.rotation.x = Math.PI / 2;
+  // equipo autónomo: tubo, válvula, arnés y máscara colgando
+  const tubo = torno([[0, 0], [.08, .02], [.09, .08], [.09, .5], [.08, .56], [.03, .6], [.03, .64], [0, .64]], M(0xc8c8c0, .25, .75), g, 0, .98, -.24, 18);
+  malla(new THREE.CylinderGeometry(.025, .025, .05, 10), M(0x222222, .4, .6), 0, 1.0, -.24, g);
+  const arnes = M(0x101010, .8); for (const s of [-1, 1]) { const c = caps(.022, .46, arnes, g, s * .11, 1.33, .155); c.rotation.x = .08; const c2 = caps(.022, .3, arnes, g, s * .14, 1.52, -.02); c2.rotation.x = Math.PI / 2.6; }
+  malla(new THREE.TorusGeometry(.17, .02, 6, 24), arnes, 0, 1.03, 0, g).rotation.x = Math.PI / 2;
+  const masc = esf(.06, M(0x2a2a2a, .4), g, .04, 1.2, .2, [1, 1.1, .6]); malla(new THREE.CylinderGeometry(.035, .035, .015, 14), M(0x9ac0d8, .05, .2, { transparent: true, opacity: .6 }), .04, 1.22, .235, g).rotation.x = Math.PI / 2;
+  // texto reflectivo en la espalda
+  textoPlano("BOMBERO", .32, .08, null, "#e8f040", g, 0, 1.58, -.172, Math.PI, 70).material.emissive = new THREE.Color(0x303000);
+  // brazos con hombreras y guantes con dedos
+  const brazos = [-1, 1].map(s => { esf(.09, tela, g, s * .2, 1.55, 0, [1, .9, .9]);
+    const e = extremidad(g, s * .25, 1.54, .078, .3, .27, tela, tela, null, guante); banda(.066, -.15, e.rod); e.piv.rotation.z = s * .1;
+    malla(new THREE.CylinderGeometry(.062, .07, .07, 14), guante, 0, -.25, 0, e.rod); return e; });   // puño del guante
+  // cabeza, capucha ignífuga y casco
+  caps(.068, .05, M(piel, .55), g, 0, 1.7);
+  const cab = cabeza(g, piel, pelo, 1.86, false, h % 3 === 0);
+  const capucha = new THREE.Mesh(new THREE.SphereGeometry(.178, 20, 12, 0, Math.PI * 2, 0, Math.PI * .72), M(0x2a2a2e, .95)); capucha.position.set(0, .01, -.01); capucha.scale.set(1, 1.1, 1.05); cab.add(capucha);
+  casco(cab, jefe ? 0xf4f4f4 : [0xd8a818, 0x1a1a1a, 0xc8141c][h % 3], jefe ? "J" : String(1 + h % 30));
   g.userData = { piernas, brazos, cab, fase: Math.random() * 6 };
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }
 function crearVecino(nombre) {
   const g = new THREE.Group(), h = [...nombre].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 11);
   const piel = PIELES[h % PIELES.length], pelo = PELOS[(h >> 2) % PELOS.length];
-  const ropa = M(new THREE.Color().setHSL((h % 100) / 100, .5, .45), .85), pant = M([0x2a3a5a, 0x3a3a3a, 0x5a4a3a][h % 3], .85), zap = M(0x222222, .5);
-  const piernas = [-1, 1].map(s => extremidad(g, s * .1, .92, .075, .38, .36, pant, pant, zap));
-  const torso = caps(.18, .38, ropa, g, 0, 1.26); torso.scale.set(1, 1, .78);
-  const brazos = [-1, 1].map(s => { const e = extremidad(g, s * .24, 1.52, .065, .27, .25, ropa, M(piel, .6)); esf(.055, M(piel, .6), e.rod, 0, -.33, 0); return e; });
-  caps(.06, .05, M(piel, .6), g, 0, 1.7); const cab = cabeza(g, piel, pelo, 1.86);
+  const ropa = M(new THREE.Color().setHSL((h % 100) / 100, .45, .45), .9), pant = M([0x2a3a5a, 0x3a3a3a, 0x5a4a3a][h % 3], .9), zap = M([0x222222, 0xf2f2f2, 0x5a3a22][h % 3], .5), pm = M(piel, .55);
+  const piernas = [-1, 1].map(s => extremidad(g, s * .095, .93, .075, .42, .4, pant, pant, zap));
+  esf(.15, pant, g, 0, .95, 0, [1.05, .65, .8]);
+  const torso = torno([[0, -.02], [.175, -.02], [.17, .1], [.16, .22], [.18, .38], [.185, .48], [.15, .55], [.08, .6], [0, .6]], ropa, g, 0, .95, 0, 26); torso.scale.z = .76;
+  const brazos = [-1, 1].map(s => { esf(.075, ropa, g, s * .175, 1.5, 0, [1, .9, .9]); const e = extremidad(g, s * .21, 1.5, .065, .29, .26, ropa, pm, null, pm); e.piv.rotation.z = s * .08; return e; });
+  caps(.058, .05, pm, g, 0, 1.64); const cab = cabeza(g, piel, pelo, 1.8, true, h % 5 === 0);
   const ayuda = new THREE.Sprite(new THREE.SpriteMaterial({ map: textura((c, w, hh) => { c.fillStyle = "#fff"; c.beginPath(); c.roundRect(4, 4, w - 8, hh - 8, 16); c.fill(); c.fillStyle = "#c01010"; c.font = "bold 40px system-ui"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("¡AYUDA!", w / 2, hh / 2); }, 220, 80), depthWrite: false }));
-  ayuda.scale.set(1.4, .5, 1); ayuda.position.y = 2.45; g.add(ayuda);
+  ayuda.scale.set(1.4, .5, 1); ayuda.position.y = 2.4; g.add(ayuda);
   g.userData = { piernas, brazos, cab, fase: Math.random() * 6, ayuda };
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -246,44 +296,105 @@ function animar(g, vel, t, accion) {
   if (accion === "agua") { u.brazos.forEach((b, i) => { b.piv.rotation.x = -1.25 + (i ? .05 : -.05); b.rod.rotation.x = -.35; b.piv.rotation.z = (i ? 1 : -1) * -.2; }); }
   else if (accion === "carga") { u.brazos.forEach(b => { b.piv.rotation.x = -2.6; b.rod.rotation.x = -.4; }); }
   else if (accion === "ayuda") { u.brazos.forEach((b, i) => { b.piv.rotation.x = -2.8; b.piv.rotation.z = (i ? 1 : -1) * (.4 + Math.sin(t * 8 + i * 2) * .3); b.rod.rotation.x = 0; }); }
-  else u.brazos.forEach((b, i) => { const s = i ? 1 : -1; b.piv.rotation.x = -Math.sin(f) * a * s * .9; b.rod.rotation.x = -.2 - a * .4; b.piv.rotation.z = s * .08; });
+  else u.brazos.forEach((b, i) => { const s = i ? 1 : -1; b.piv.rotation.x = -Math.sin(f) * a * s * .9; b.rod.rotation.x = -.2 - a * .4; b.piv.rotation.z = s * .1; });
   g.position.y = vel > .1 ? Math.abs(Math.sin(f)) * .035 * Math.min(1, vel / 4) : 0;
-  u.cab.rotation.y = 0;
+  u.cab.rotation.x = vel > .1 ? Math.sin(f * 2) * .03 : Math.sin(t * .7 + u.fase) * .04;
 }
 
-// ================== AUTOBOMBA Y AMBULANCIA ==================
+// ================== AUTOBOMBA Y AMBULANCIA (carrocería redondeada, pintura con brillo) ==================
+function cajaR(w, h, d, r, mat, padre, x, y, z) { const s = new THREE.Shape(), W = w / 2 - r, H = h / 2 - r; s.moveTo(-W, -H); s.lineTo(W, -H); s.lineTo(W, H); s.lineTo(-W, H); s.lineTo(-W, -H);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 3, curveSegments: 4 }); geo.translate(0, 0, -(d - 2 * r) / 2);
+  return malla(geo, mat, x, y, z, padre); }
+// perfil lateral de la cabina (parabrisas inclinado y techo redondeado), extruido a lo ancho
+function cabina(largo, alto, ancho, mat, padre, x, y, z, van) {
+  const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(largo, 0); s.lineTo(largo, alto * (van ? .45 : .5)); s.quadraticCurveTo(largo - .05, alto * .62, largo - (van ? .9 : .35), alto * .97); s.quadraticCurveTo(largo - (van ? 1.1 : .55), alto, largo - (van ? 1.3 : .7), alto); s.lineTo(.15, alto); s.quadraticCurveTo(0, alto, 0, alto - .15); s.lineTo(0, 0);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: ancho - .12, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 3, curveSegments: 10 }); geo.translate(0, 0, -(ancho - .12) / 2); geo.rotateY(-Math.PI / 2);
+  return malla(geo, mat, x, y, z, padre); }
+const texPersiana = textura((c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, 16); gr.addColorStop(0, "#e8e8ea"); gr.addColorStop(.5, "#a8a8ac"); gr.addColorStop(1, "#d8d8dc"); for (let y = 0; y < h; y += 16) { c.fillStyle = gr; c.save(); c.translate(0, y); c.fillRect(0, 0, w, 16); c.restore(); c.fillStyle = "#666"; c.fillRect(0, y + 15, w, 1); } c.fillStyle = "#888"; c.fillRect(w * .4, h - 14, w * .2, 6); }, 128, 256);
+const texRejilla = textura((c, w, h) => { c.fillStyle = "#1a1a1a"; c.fillRect(0, 0, w, h); for (let x = 4; x < w; x += 12) { const gr = c.createLinearGradient(x, 0, x + 8, 0); gr.addColorStop(0, "#888"); gr.addColorStop(.5, "#fafafa"); gr.addColorStop(1, "#888"); c.fillStyle = gr; c.fillRect(x, 4, 8, h - 8); } }, 128, 64);
+const texChevron = textura((c, w, h) => { for (let i = -8; i < 16; i++) { c.fillStyle = i % 2 ? "#d81818" : "#f2d020"; c.beginPath(); c.moveTo(i * 24, h); c.lineTo(i * 24 + 24, h); c.lineTo(i * 24 + 24 + h, 0); c.lineTo(i * 24 + h, 0); c.fill(); } }, 256, 64);
+const texPanel = textura((c, w, h) => { c.fillStyle = "#c8c8cc"; c.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { const x = 30 + i * 60, y = 40; c.fillStyle = "#222"; c.beginPath(); c.arc(x, y, 22, 0, 7); c.fill(); c.fillStyle = "#f8f8f0"; c.beginPath(); c.arc(x, y, 19, 0, 7); c.fill();
+  c.strokeStyle = "#c00"; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(i * 1.3 + .5) * 15, y - Math.sin(i * 1.3 + .5) * 15); c.stroke(); }
+  for (let i = 0; i < 6; i++) { c.fillStyle = ["#d01010", "#1050d0", "#10a040", "#f0c000", "#d01010", "#1050d0"][i]; c.beginPath(); c.arc(25 + i * 40, 100, 9, 0, 7); c.fill(); c.fillStyle = "#555"; c.fillRect(20 + i * 40, 112, 10, 10); } }, 256, 128);
+function rueda(padre, x, y, z, R = .55, ancho = .42, doble = false) {
+  const r = new THREE.Group(); r.position.set(x, y, z); padre.add(r);
+  const goma = M(0x141414, .9), llanta = M(0xd8d8dc, .2, .9);
+  const t = torno([[R * .62, -ancho / 2], [R * .9, -ancho / 2 - .01], [R, -ancho / 2 + .06], [R, ancho / 2 - .06], [R * .9, ancho / 2 + .01], [R * .62, ancho / 2]], goma, r, 0, 0, 0, 26); t.rotation.z = Math.PI / 2;
+  const l = malla(new THREE.CylinderGeometry(R * .62, R * .62, ancho * .9, 24), llanta, 0, 0, 0, r); l.rotation.z = Math.PI / 2;
+  const cubo = malla(new THREE.CylinderGeometry(R * .22, R * .26, ancho + .04, 16), M(0x9a9a9a, .3, .8), 0, 0, 0, r); cubo.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, b = malla(new THREE.CylinderGeometry(.025, .025, ancho + .08, 6), M(0xeeeeee, .2, .9), 0, Math.cos(a) * R * .36, Math.sin(a) * R * .36, r); b.rotation.z = Math.PI / 2; }
+  return r; }
 function vehiculo(tipo) {
   const g = new THREE.Group(), bomba = tipo === "bomba";
-  const pint = M(bomba ? 0xc4141c : 0xf4f4f4, .35, .3), cromo = M(0xdadada, .15, .9), vid = M(0x10161e, .05, .5), goma = M(0x151515, .85), refl = M(0xf2f2f2, .3);
-  const largo = bomba ? 8 : 6;
-  const caja = malla(new THREE.BoxGeometry(2.5, bomba ? 2.1 : 2.4, largo - 2.4), pint, 0, 1.6, -1.1, g);
-  const cab = malla(new THREE.BoxGeometry(2.5, 2, 2.3), pint, 0, 1.55, largo / 2 - 1.25, g);
-  malla(new THREE.BoxGeometry(2.3, .85, .06), vid, 0, 2.05, largo / 2 - .07, g);
-  for (const s of [-1, 1]) malla(new THREE.BoxGeometry(.06, .7, 1.1), vid, s * 1.26, 2.05, largo / 2 - 1, g);
-  malla(new THREE.BoxGeometry(2.6, .35, .3), cromo, 0, .7, largo / 2 + .05, g);   // paragolpes
-  for (const s of [-1, 1]) { const f = malla(new THREE.CylinderGeometry(.16, .16, .08, 14), M(0xffffff, .1, 0, { emissive: 0xfff4c0, emissiveIntensity: 1 }), s * .9, 1.05, largo / 2 + .06, g); f.rotation.x = Math.PI / 2; }
-  const franja = malla(new THREE.BoxGeometry(2.54, .22, largo - .2), bomba ? refl : M(0xd01020, .4), 0, 1.05, -.1, g);
-  if (bomba) { // escalera, persianas, mangueras enrolladas y carretel
-    for (const s of [-1, 1]) malla(new THREE.BoxGeometry(.08, .08, largo - 2), cromo, s * .45, 2.85, -1, g);
-    for (let z = -4.3; z < 2.2; z += .45) malla(new THREE.BoxGeometry(.9, .05, .05), cromo, 0, 2.85, z, g);
-    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) malla(new THREE.BoxGeometry(.04, 1.4, 1.5), M(0xb0b0b0, .3, .8), s * 1.27, 1.7, -3.6 + k * 1.65, g);
-    const carr = malla(new THREE.TorusGeometry(.45, .14, 10, 22), M(0x2a3a6a, .8), 0, 1.4, -largo / 2 + .9, g); carr.rotation.y = Math.PI / 2; carr.position.x = 0;
-    malla(new THREE.CylinderGeometry(.5, .5, 1.6, 16), M(0x8a8a8a, .4, .7), 0, 1.4, -largo / 2 + .9, g).rotation.z = Math.PI / 2;
+  const pint = new THREE.MeshPhysicalMaterial({ color: bomba ? 0xb80f17 : 0xf6f6f6, roughness: .28, metalness: .35, clearcoat: 1, clearcoatRoughness: .08 });
+  const cromo = M(0xe4e4e8, .12, .95), vid = new THREE.MeshPhysicalMaterial({ color: 0x0c121a, roughness: .05, metalness: .2, clearcoat: 1 }), negroM = M(0x181818, .7);
+  const largo = bomba ? 8.4 : 6.2, ancho = 2.5, luces = [];
+  const zCab = largo / 2 - (bomba ? 2.5 : 2.3);
+  if (bomba) {
+    cabina(2.5, 2.25, ancho, pint, g, 0, .75, zCab);                                     // cabina
+    cajaR(ancho, 2.25, largo - 2.7, .1, pint, g, 0, 1.88, -1.2);                         // carrocería
+    // persianas de los compartimentos (tres por lado)
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55), M(0xffffff, .3, .7, { map: texPersiana })); p.position.set(s * (ancho / 2 + .015), 1.85, -3.85 + k * 1.75); p.rotation.y = s * Math.PI / 2; g.add(p);
+      malla(new THREE.BoxGeometry(.04, .06, 1.6), cromo, s * (ancho / 2 + .03), 1.05, -3.85 + k * 1.75, g); }   // estribos
+    // panel de bomba con manómetros (lado izquierdo, atrás de la cabina)
+    const pp = new THREE.Mesh(new THREE.PlaneGeometry(.9, .55), new THREE.MeshStandardMaterial({ map: texPanel, roughness: .4, metalness: .5 })); pp.position.set(-ancho / 2 - .02, 1.55, -1.45 + 1.5); pp.rotation.y = -Math.PI / 2; g.add(pp);
+    for (let k = 0; k < 2; k++) { const v = malla(new THREE.CylinderGeometry(.07, .07, .14, 12), M(0xc8a030, .3, .8), -ancho / 2 - .07, 1.15, -.3 + k * .4, g); v.rotation.z = Math.PI / 2; }   // bocas de descarga
+    // escalera mecánica arriba (gira y se levanta)
+    const esc = new THREE.Group(); esc.position.set(0, 3.08, -largo / 2 + .9); g.add(esc);
+    const base = malla(new THREE.CylinderGeometry(.55, .65, .3, 20), M(0x888888, .3, .8), 0, 0, 0, esc);
+    const brazo = new THREE.Group(); brazo.position.y = .2; esc.add(brazo);
+    const tramo = new THREE.Group(); brazo.add(tramo);
+    for (const s of [-1, 1]) malla(new THREE.BoxGeometry(.08, .14, 6.2), cromo, s * .42, 0, 3.1, tramo);
+    for (let z = .2; z < 6.2; z += .38) malla(new THREE.CylinderGeometry(.025, .025, .84, 6), cromo, 0, 0, z, tramo).rotation.z = Math.PI / 2;
+    const tramo2 = new THREE.Group(); tramo2.position.set(0, .14, 0); tramo.add(tramo2);
+    for (const s of [-1, 1]) malla(new THREE.BoxGeometry(.06, .1, 5.8), M(0xd0d0d4, .15, .9), s * .34, 0, 3.1, tramo2);
+    for (let z = .4; z < 5.9; z += .38) malla(new THREE.CylinderGeometry(.02, .02, .68, 6), cromo, 0, 0, z, tramo2).rotation.z = Math.PI / 2;
+    g.userData.escalera = { esc, brazo, tramo2, ang: 0, ext: 0, giro: 0 };
+    // carretel de manguera atrás y franja de chevrones
+    const carr = malla(new THREE.TorusGeometry(.42, .16, 12, 26), M(0xe8e0c8, .85), 0, 1.5, -largo / 2 - .05, g); carr.rotation.y = 0;
+    const ch = new THREE.Mesh(new THREE.PlaneGeometry(ancho - .1, .4), M(0xffffff, .5, 0, { map: texChevron, emissive: 0x220000 })); ch.position.set(0, 1.0, -largo / 2 - .006 + -0); ch.rotation.y = Math.PI; g.add(ch);
+    // textos en las puertas y número del móvil
+    for (const s of [-1, 1]) { textoPlano("BOMBEROS VOLUNTARIOS", 2, .32, null, "#f6e8a0", g, s * (ancho / 2 + .02), 1.2, zCab + 1.3, s * Math.PI / 2, 46);
+      textoPlano("1", .5, .5, null, "#ffffff", g, s * (ancho / 2 + .02), 1.75, zCab + 1.3, s * Math.PI / 2, 100); }
+    // franja reflectiva y paragolpes
+    for (const s of [-1, 1]) malla(new THREE.BoxGeometry(.02, .14, largo - .3), M(0xf2f2f2, .3, 0, { emissive: 0x222222 }), s * (ancho / 2 + .025), .95, -.05, g);
   } else {
-    const cruz = textura((c, w, h) => { c.fillStyle = "#f4f4f4"; c.fillRect(0, 0, w, h); c.fillStyle = "#d01020"; c.fillRect(w * .4, h * .15, w * .2, h * .7); c.fillRect(w * .15, h * .4, w * .7, h * .2); }, 64, 64);
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ map: cruz })); p.position.set(s * 1.26, 1.9, -1.2); p.rotation.y = s * Math.PI / 2; g.add(p); }
+    cabina(2.4, 1.85, ancho - .1, pint, g, 0, .7, zCab, true);
+    cajaR(ancho, 2.5, largo - 2.3, .14, pint, g, 0, 1.95, -.95);
+    const cruz = textura((c, w, h) => { c.fillStyle = "#1a5ad0"; const k = w / 2; for (let i = 0; i < 3; i++) { c.save(); c.translate(k, k); c.rotate(i * Math.PI / 3); c.fillRect(-12, -46, 24, 92); c.restore(); } c.fillStyle = "#fff"; c.fillRect(k - 3, k - 32, 6, 64); }, 128, 128);
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: cruz, transparent: true })); p.position.set(s * (ancho / 2 + .02), 2.1, -1.4); p.rotation.y = s * Math.PI / 2; g.add(p);
+      textoPlano("AMBULANCIA", 1.8, .3, null, "#d01020", g, s * (ancho / 2 + .02), 1.35, -1.1, s * Math.PI / 2, 66);
+      malla(new THREE.BoxGeometry(.02, .22, largo - .3), M(0xd01020, .4), s * (ancho / 2 + .025), 1.05, -.05, g);
+      const ch = new THREE.Mesh(new THREE.PlaneGeometry(largo - 2.6, .2), M(0xffffff, .5, 0, { map: texChevron })); ch.position.set(s * (ancho / 2 + .026), .82, -.9); ch.rotation.y = s * Math.PI / 2; g.add(ch); }
+    const capot = textoPlano("AICNALUBMA", 1.6, .3, null, "#d01020", g, 0, 1.4, largo / 2 + .02, 0, 66);   // espejado, para leerlo por el retrovisor
   }
-  // barra de luces
-  const rojo = new THREE.MeshBasicMaterial({ color: 0xff2020 }), azulrojo = new THREE.MeshBasicMaterial({ color: bomba ? 0xff2020 : 0x2050ff });
-  const l1 = malla(new THREE.BoxGeometry(.8, .18, .3), rojo, -.5, 2.65, largo / 2 - 1.2, g), l2 = malla(new THREE.BoxGeometry(.8, .18, .3), azulrojo, .5, 2.65, largo / 2 - 1.2, g);
+  // parabrisas, ventanillas, rejilla, faros, paragolpes, espejos y limpiaparabrisas
+  const zf = largo / 2;
+  const pb = malla(new THREE.PlaneGeometry(ancho - .3, .95), vid, 0, bomba ? 2.28 : 2.0, zf - (bomba ? .18 : .55), g); pb.rotation.x = bomba ? -.12 : -.55;
+  for (const s of [-1, 1]) { const v = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .8), vid); v.position.set(s * (ancho / 2 + .01), bomba ? 2.25 : 2.05, zCab + (bomba ? 1.1 : 1.2)); v.rotation.y = s * Math.PI / 2; g.add(v);
+    const brazoE = malla(new THREE.CylinderGeometry(.02, .02, .4, 6), negroM, s * (ancho / 2 + .2), 2.1, zf - .55, g); brazoE.rotation.z = Math.PI / 2;
+    cajaR(.12, .4, .22, .04, negroM, g, s * (ancho / 2 + .42), 2.1, zf - .55);                                         // espejos
+    const lp = malla(new THREE.BoxGeometry(.6, .025, .025), negroM, s * .45, bomba ? 1.82 : 1.64, zf - (bomba ? .11 : .32), g); lp.rotation.z = s * .4; }
+  const rej = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .75), M(0xffffff, .2, .8, { map: texRejilla })); rej.position.set(0, 1.25, zf + .065); g.add(rej);
+  cajaR(ancho + .1, .32, .32, .08, cromo, g, 0, .7, zf + .08);
+  for (const s of [-1, 1]) { const f = cajaR(.34, .26, .1, .04, M(0xffffff, .05, 0, { emissive: 0xfff4c8, emissiveIntensity: 1.2 }), g, s * .9, 1.25, zf + .07); const gi = cajaR(.16, .1, .06, .02, M(0xffa020, .2, 0, { emissive: 0x804000 }), g, s * 1.1, 1.0, zf + .08);
+    cajaR(.22, .32, .06, .03, M(0xd01010, .2, 0, { emissive: 0x500000 }), g, s * 1.05, 1.0, -largo / 2 - .03); }   // luces traseras
+  // barra de luces LED (rojo/blanco en la autobomba, rojo/azul en la ambulancia) + destellos en la rejilla y los costados
+  const barra = cajaR(1.9, .16, .36, .05, negroM, g, 0, bomba ? 3.0 : 2.85, zf - (bomba ? .6 : 1.4));
+  for (let i = 0; i < 8; i++) { const col = i < 4 ? 0xff1818 : bomba ? (i % 2 ? 0xffffff : 0xff1818) : 0x1850ff; const l = malla(new THREE.BoxGeometry(.2, .1, .3), new THREE.MeshBasicMaterial({ color: col }), -.79 + i * .225, bomba ? 3.06 : 2.91, zf - (bomba ? .6 : 1.4), g); l.userData = { col, lado: i < 4 ? 0 : 1 }; luces.push(l); }
+  for (const s of [-1, 1]) { const l = malla(new THREE.BoxGeometry(.1, .08, .04), new THREE.MeshBasicMaterial({ color: 0xff1818 }), s * .55, 1.25, zf + .08, g); l.userData = { col: 0xff1818, lado: s > 0 ? 1 : 0 }; luces.push(l);
+    for (const zz of [zf - .3, -largo / 2 + .3]) { const lc = malla(new THREE.BoxGeometry(.04, .1, .22), new THREE.MeshBasicMaterial({ color: 0xff1818 }), s * (ancho / 2 + .03), bomba ? 2.7 : 2.85, zz, g); lc.userData = { col: bomba || s < 0 ? 0xff1818 : 0x1850ff, lado: s > 0 ? 1 : 0 }; luces.push(lc); } }
+  const destello = new THREE.PointLight(0xff2020, 0, 14, 2); destello.position.set(0, 3.4, zf - .8); g.add(destello);
+  // ruedas (traseras duales en la autobomba), guardabarros y barreros
   const ruedas = [];
-  for (const zz of bomba ? [largo / 2 - 1.3, -1.8, -3] : [largo / 2 - 1.2, -1.8]) for (const s of [-1, 1]) {
-    const r = new THREE.Group(); r.position.set(s * 1.15, .55, zz); g.add(r);
-    malla(new THREE.CylinderGeometry(.55, .55, .45, 22), goma, 0, 0, 0, r).rotation.z = Math.PI / 2;
-    malla(new THREE.CylinderGeometry(.3, .3, .47, 14), cromo, 0, 0, 0, r).rotation.z = Math.PI / 2; ruedas.push(r); }
+  for (const zz of bomba ? [zf - 1.35, -2.2, -3.25] : [zf - 1.2, -2]) for (const s of [-1, 1]) {
+    ruedas.push(rueda(g, s * 1.08, .55, zz)); if (bomba && zz < 0) ruedas.push(rueda(g, s * .68, .55, zz, .53, .3));
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(.66, .66, .5, 20, 1, true, 0, Math.PI), M(0x1a1a1a, .6)); gb.rotation.z = Math.PI / 2; gb.rotation.y = 0; gb.position.set(s * 1.1, .55, zz); gb.rotation.x = 0; g.add(gb); gb.rotation.set(0, 0, Math.PI / 2); gb.rotation.x = -Math.PI / 2;
+    if (zz < 0) malla(new THREE.BoxGeometry(.45, .4, .02), negroM, s * 1.08, .4, zz - .65, g); }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; }); escena.add(g);
-  return { g, l1, l2, ruedas, largo, x: 0, z: 0, h: 0, vel: 0 };
+  return { g, luces, destello, ruedas, largo, x: 0, z: 0, h: 0, vel: 0, l1: luces[0], l2: luces[4] };
 }
+
 const BOMBA = vehiculo("bomba"); BOMBA.x = CUARTEL.x; BOMBA.z = CUARTEL.z + 1; BOMBA.h = 0; BOMBA.tanque = 1;
 const AMB = vehiculo("ambulancia"); AMB.x = CUARTEL.x + 14; AMB.z = CUARTEL.z + 12; AMB.h = Math.PI / 2; AMB.destino = null;
 function choqueVehiculo(V, x, z) { const c = Math.cos(V.h), s = Math.sin(V.h); for (const k of [-1, 0, 1]) { const px = x + s * k * V.largo * .42, pz = z + c * k * V.largo * .42; if (choca(px, pz, 1.2)) return true; } return false; }
@@ -337,7 +448,10 @@ function nuevoLlamado() {
   // vecinos atrapados (aparecen en la puerta pidiendo ayuda)
   const nv = J.nivel > 1 ? Math.min(3, 1 + Math.floor(Math.random() * (1 + J.nivel / 3))) : 1;
   for (let i = 0; i < nv; i++) { const nom = ["Doña Rosa", "Don Carlos", "Martina", "Tomás", "Abuela Nelly", "Lucas"][Math.floor(Math.random() * 6)];
-    const v = { g: crearVecino(nom + i), nom, x: casa.puerta.x + azar(-1.5, 1.5), z: casa.puerta.z + azar(-.3, .5), estado: "atrapado", casa, rot: casa.rot }; escena.add(v.g); J.vecinos.push(v); }
+    const v = { g: crearVecino(nom + i), nom, x: casa.puerta.x + azar(-1.5, 1.5), z: casa.puerta.z + azar(-.3, .5), estado: "atrapado", casa, rot: casa.rot }; if (i === nv - 1 && J.nivel > 1 && casa.h > 6) { const p = new THREE.Vector3((i % 2 ? -1 : 1) * casa.w / 3, casa.h * .72 - .95, casa.d / 2 + .25).applyMatrix4(casa.g.matrixWorld); v.x = p.x; v.y = p.y; v.z = p.z; v.estado = "ventana"; }
+    escena.add(v.g); J.vecinos.push(v); }
+  SIR.cuartel = t; const enV = J.vecinos.filter(v => v.estado === "ventana").length;
+  radio("Central", `Dotación 1, incendio en ${casa.calle} ${casa.num}. ${nv} vecino${nv > 1 ? "s" : ""} atrapado${nv > 1 ? "s" : ""}${enV ? ", uno en una ventana de arriba: usen la escalera" : ""}.`); setTimeout(() => radio("Dotación 1", "Recibido, Central. Salimos."), 2500);
   { const fx = Math.sin(casa.rot), fz = Math.cos(casa.rot), sx = fz, sz = -fx, px = casa.puerta.x + fx * 3.6 + sx * 7, pz = casa.puerta.z + fz * 3.6 + sz * 7;   // estaciona en la calle, al costado
     AMB.destino = { x: px, z: pz }; AMB.x = px + sx * 45; AMB.z = pz + sz * 45; AMB.h = Math.atan2(-sx, -sz); }
   $("llamado").style.display = "block"; beep(880, .3, "sawtooth", .04); setTimeout(() => beep(660, .3, "sawtooth", .04), 320); setTimeout(() => beep(880, .3, "sawtooth", .04), 640);
@@ -347,7 +461,7 @@ function fuegosActivos() { return CASAS.flatMap(c => c.fuegos.filter(f => f.int 
 
 // ================== CONTROLES ==================
 const tec = {}; let yaw = Math.PI, pitch = -.18, mouseAbajo = false, accion = false, subir = false;
-addEventListener("keydown", e => { tec[e.code] = true; if (e.code === "KeyE") accion = true; if (e.code === "KeyF") subir = true; if (e.code === "Space") e.preventDefault(); });
+addEventListener("keydown", e => { tec[e.code] = true; if (e.code === "KeyE") accion = true; if (e.code === "KeyF") subir = true; if (e.code === "KeyY" && !e.repeat && J.activo) cambiarSirena(); if (e.code === "KeyL" && !e.repeat && J.activo) apuntarEscalera(); if (AC.c && AC.c.state === "suspended") AC.c.resume(); else if (!AC.c) audioCtx(); if (e.code === "Space") e.preventDefault(); });
 addEventListener("keyup", e => tec[e.code] = false);
 renderer.domElement.addEventListener("mousedown", e => { if (!J.activo) return; if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.(); if (e.button === 0) mouseAbajo = true; });
 addEventListener("mouseup", () => mouseAbajo = false);
@@ -362,7 +476,7 @@ const JOY = { x: 0, y: 0, id: null, mira: null, lx: 0, ly: 0, correr: false };
   addEventListener("touchend", e => { for (const t of e.changedTouches) { if (t.identifier === JOY.id) { JOY.id = null; JOY.x = JOY.y = 0; pal.style.transform = ""; } if (t.identifier === JOY.mira) JOY.mira = null; } });
   renderer.domElement.addEventListener("touchstart", e => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * .35) { JOY.mira = t.identifier; JOY.lx = t.clientX; JOY.ly = t.clientY; } }, { passive: true });
   const bt = (id, on, off) => { const b = $(id); b.addEventListener("touchstart", e => { e.preventDefault(); on(); }, { passive: false }); if (off) b.addEventListener("touchend", e => { e.preventDefault(); off(); }, { passive: false }); };
-  bt("b-agua", () => mouseAbajo = true, () => mouseAbajo = false); bt("b-e", () => accion = true); bt("b-f", () => subir = true); bt("b-run", () => { JOY.correr = !JOY.correr; $("b-run").style.background = JOY.correr ? "#ffd40088" : ""; }); }
+  bt("b-agua", () => mouseAbajo = true, () => mouseAbajo = false); bt("b-e", () => accion = true); bt("b-f", () => subir = true); bt("b-sir", () => J.activo && cambiarSirena()); bt("b-esc", () => J.activo && apuntarEscalera()); bt("b-boc", () => JOY.bocina = true, () => JOY.bocina = false); bt("b-run", () => { JOY.correr = !JOY.correr; $("b-run").style.background = JOY.correr ? "#ffd40088" : ""; }); }
 
 // ================== BUCLE ==================
 const reloj = new THREE.Clock(); let t = 0, pistaTxt = "";
@@ -472,7 +586,7 @@ function actualizarFuego(dt) {
 function actualizarVecinos(dt) {
   for (const v of J.vecinos) { if (v.estado === "salvado") continue;
     if (v.estado === "cargado") { v.x = yo.x; v.z = yo.z; v.g.position.set(yo.x + Math.sin(yo.rot) * .05, 1.15, yo.z + Math.cos(yo.rot) * .05); v.g.rotation.set(0, yo.rot + Math.PI / 2, Math.PI / 2 - .2); animar(v.g, 0, t, "carga"); continue; }
-    v.g.position.set(v.x, 0, v.z); v.g.rotation.set(0, v.rot + Math.sin(t * 2) * .3, 0); animar(v.g, 0, t, "ayuda"); v.g.userData.ayuda.visible = Math.floor(t * 2) % 2 === 0;
+    v.g.position.set(v.x, v.y || 0, v.z); v.g.rotation.set(0, v.rot + Math.sin(t * 2) * .3, 0); animar(v.g, 0, t, "ayuda"); v.g.userData.ayuda.visible = Math.floor(t * 2) % 2 === 0;
     // si se quema la casa con el vecino adentro, igual lo sacan los demás (pero no suma)
   }
   J.vecinos = J.vecinos.filter(v => v.estado !== "salvado");
@@ -486,7 +600,88 @@ function actualizarAmbulancia(dt) {
   A.vel = Math.min(14, d); A.x += Math.sin(A.h) * A.vel * dt; A.z += Math.cos(A.h) * A.vel * dt;
   if (D.vuelta && d > 2) { A.x = D.x; A.z = D.z; A.h = Math.PI / 2; A.destino = null; A.vel = 0; }   // vuelve al cuartel sin cruzar casas
 }
-function luces(V, on) { const k = Math.floor(t * 6) % 2; V.l1.material.color.setHex(on && k ? 0xff2020 : 0x400808); V.l2.material.color.setHex(on && !k ? (V === AMB ? 0x2050ff : 0xff2020) : 0x080830); }
+// ================== SIRENAS, ESCALERA, HIDRANTES, CONOS Y RADIO ==================
+const SIR = { bomba: null, amb: null, modo: "wail", on: false, auto: true, bocina: null, cuartel: 0 };
+function audioCtx() { if (!sonido) return null; try { return AC.c || (AC.c = new (window.AudioContext || window.webkitAudioContext)()); } catch (e) { return null; } }
+// una sirena = dos osciladores (fundamental + armónico) con filtro y ganancia según la distancia
+function crearSirena(tipo = "sawtooth") { const a = audioCtx(); if (!a) return null;
+  const o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = tipo; o2.type = "square"; o2.detune.value = 1200;
+  const g2 = a.createGain(); g2.gain.value = .25; f.type = "lowpass"; f.frequency.value = 2600; g.gain.value = 0;
+  o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(a.destination); o.start(); o2.start(); return { o, o2, g, a }; }
+function volDist(x, z, max = .07) { const d = Math.hypot(camara.position.x - x, camara.position.z - z); return max / (1 + d * d / 900); }
+function sonarSirena(S, frec, vol) { if (!S) return; const now = S.a.currentTime; S.o.frequency.setTargetAtTime(frec, now, .02); S.o2.frequency.setTargetAtTime(frec, now, .02); S.g.gain.setTargetAtTime(vol, now, .05); }
+function actualizarSirenas() {
+  const a = audioCtx(); if (!a || a.state !== "running") { if (a && !sonido) {} return; }
+  if (!SIR.bomba) { SIR.bomba = crearSirena(); SIR.amb = crearSirena("triangle"); SIR.bocina = crearSirena("sawtooth"); SIR.cuar = crearSirena("sine"); }
+  const onB = SIR.on && J.activo, ph = t % 4.2;
+  let fB = SIR.modo === "wail" ? 650 + 650 * (ph < 2.6 ? ph / 2.6 : 1 - (ph - 2.6) / 1.6) : 750 + 550 * Math.abs(((t * 3.4) % 2) - 1);
+  if (SIR.modo === "hilo") fB = Math.floor(t * 1.6) % 2 ? 960 : 760;
+  sonarSirena(SIR.bomba, fB, onB ? volDist(BOMBA.x, BOMBA.z, yo.enBomba ? .05 : .08) : 0);
+  const onA = !!AMB.destino && !AMB.destino.vuelta && J.activo; sonarSirena(SIR.amb, Math.floor(t * 1.8) % 2 ? 960 : 770, onA ? volDist(AMB.x, AMB.z, .06) : 0);
+  sonarSirena(SIR.bocina, 233, (tec.KeyH || JOY.bocina) && J.activo ? volDist(BOMBA.x, BOMBA.z, .09) : 0); if (SIR.bocina) SIR.bocina.o2.detune.value = 400;
+  const tc = t - SIR.cuartel, onC = tc < 7; sonarSirena(SIR.cuar, 300 + 500 * Math.sin(Math.min(1, tc / 3) * Math.PI / 2) * (tc > 5 ? (7 - tc) / 2 : 1), onC && J.activo ? volDist(CUARTEL.x, CUARTEL.z, .09) : 0);
+}
+function cambiarSirena() { const m = ["wail", "yelp", "hilo"], i = m.indexOf(SIR.modo); if (!SIR.on) { SIR.on = true; SIR.auto = false; SIR.modo = "wail"; } else if (i === m.length - 1) { SIR.on = false; SIR.auto = false; } else SIR.modo = m[i + 1];
+  grande(SIR.on ? "🔊 Sirena: " + { wail: "ululante", yelp: "yelp", hilo: "dos tonos" }[SIR.modo] : "🔇 Sirena apagada", "#ffd400"); }
+// radio: log de mensajes de la central
+function radio(quien, txt) { const r = $("radio"); const d = document.createElement("div"); d.innerHTML = `<b>${quien}:</b> ${txt}`; r.prepend(d); while (r.children.length > 4) r.lastChild.remove(); r.style.display = "block";
+  beep(1200, .05, "square", .02); setTimeout(() => beep(900, .04, "square", .015), 60); clearTimeout(radio.t); radio.t = setTimeout(() => r.style.display = "none", 12000); }
+// hidrantes en las esquinas
+const HIDRANTES = [];
+for (const x of [-60, -20, 20, 60]) for (const z of [-40, 0, 40, 80]) { const hx = x + 3.2, hz = z + 3.2; if (choca(hx, hz, .6) || Math.abs(hz) > MAPA - 3) continue;
+  const g = new THREE.Group(); g.position.set(hx, 0, hz); escena.add(g); const r = M(0xc81818, .4, .3), cr = M(0xd8d8d8, .2, .9);
+  torno([[0, 0], [.22, 0], [.22, .08], [.15, .12], [.14, .6], [.17, .64], [.17, .7], [.12, .78], [.05, .84], [0, .86]], r, g, 0, 0, 0, 18);
+  for (const s of [-1, 1]) { const b = malla(new THREE.CylinderGeometry(.06, .07, .14, 10), cr, s * .18, .45, 0, g); b.rotation.z = Math.PI / 2; }
+  const fr = malla(new THREE.CylinderGeometry(.08, .08, .12, 10), cr, 0, .45, .18, g); fr.rotation.x = Math.PI / 2;
+  malla(new THREE.CylinderGeometry(.03, .03, .08, 5), cr, 0, .9, 0, g); solido(hx, hz, .5, .5);
+  HIDRANTES.push({ g, x: hx, z: hz }); }
+const lineaHid = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, 1)), 1, .07, 8), M(0xe8dcc0, .8)); lineaHid.visible = false; escena.add(lineaHid);
+let hidConectado = null;
+// conos detrás de la autobomba
+const CONOS = []; for (let i = 0; i < 4; i++) { const c = new THREE.Group(); torno([[0, .7], [.05, .7], [.2, .06], [.26, .02], [.26, 0], [0, 0]], M(0xff5a10, .5), c, 0, 0, 0, 16);
+  malla(new THREE.CylinderGeometry(.13, .16, .1, 16, 1, true), M(0xf4f4f4, .3, 0, { emissive: 0x333333 }), 0, .4, 0, c); malla(new THREE.BoxGeometry(.5, .04, .5), M(0x111111, .8), 0, .02, 0, c); c.visible = false; escena.add(c); CONOS.push(c); }
+// escalera mecánica: L la levanta hacia la ventana con un vecino (o la baja)
+const ESC = BOMBA.g.userData.escalera; ESC.obj = null; ESC.subiendo = 0;
+function vecinoVentana() { return J.vecinos.find(v => v.estado === "ventana"); }
+function apuntarEscalera() { const v = vecinoVentana();
+  if (ESC.obj) { ESC.obj = null; grande("🪜 Escalera abajo", "#ffd400"); return; }
+  if (Math.abs(BOMBA.vel) > .5) { grande("🪜 Frená la autobomba para usar la escalera", "#ff6a6a"); return; }
+  if (!v) { grande("🪜 No hay nadie en las ventanas", "#ffd400"); return; }
+  const p = BOMBA.g.worldToLocal(new THREE.Vector3(v.x, v.y + .8, v.z)).sub(ESC.esc.position), largo = p.length();
+  if (largo > 12.2) { grande("🪜 No llega: acercá la autobomba a la casa", "#ff6a6a"); return; }
+  ESC.obj = { v, giro: Math.atan2(p.x, p.z), ang: Math.atan2(p.y, Math.hypot(p.x, p.z)), ext: Math.max(0, Math.min(5.6, largo - 6.2)), listo: false }; ESC.subiendo = 0;
+  grande("🪜 Levantando la escalera...", "#ffd400"); radio("Dotación 1", "Armamos la escalera mecánica, subimos a buscar a " + v.nom + "."); }
+function actualizarEscalera(dt) { const o = ESC.obj, k = Math.min(1, dt * 2);
+  const g = o ? o.giro : 0, a = o ? o.ang : 0, e = o ? o.ext : 0;
+  ESC.giro += Math.atan2(Math.sin(g - ESC.giro), Math.cos(g - ESC.giro)) * k; ESC.ang += (a - ESC.ang) * k; ESC.ext += (e - ESC.ext) * k;
+  ESC.esc.rotation.y = ESC.giro; ESC.brazo.rotation.x = -ESC.ang; ESC.tramo2.position.z = ESC.ext;
+  if (!o) return; if (Math.abs(BOMBA.vel) > .5) { ESC.obj = null; return; }
+  if (!o.listo && Math.abs(Math.atan2(Math.sin(g - ESC.giro), Math.cos(g - ESC.giro))) < .06 && Math.abs(ESC.ang - a) < .06 && Math.abs(ESC.ext - e) < .15) { o.listo = true; }
+  if (o.listo && o.v.estado === "ventana") { ESC.subiendo += dt; pistaTxt = "🪜 Tu compañero sube por la escalera... " + Math.min(100, Math.round(ESC.subiendo / 4 * 100)) + "%";
+    if (ESC.subiendo > 4) { const v = o.v, c = Math.cos(BOMBA.h), s = Math.sin(BOMBA.h); v.estado = "atrapado"; v.y = 0; v.x = BOMBA.x + c * 2.4; v.z = BOMBA.z - s * 2.4; if (choca(v.x, v.z, .3)) { v.x = BOMBA.x - c * 2.4; v.z = BOMBA.z + s * 2.4; }
+      J.puntos += 200; grande(`🪜 ¡Bajaron a ${v.nom} por la escalera! +200 · Llevalo a la ambulancia`, "#7dff8a"); radio("Dotación 1", v.nom + " abajo, lo pasamos a la ambulancia."); ESC.obj = null; } } }
+function actualizarExtras(dt) {
+  // sirena automática durante el llamado
+  if (SIR.auto) SIR.on = !!J.llamado && (yo.enBomba || Math.abs(BOMBA.vel) > 1 || Math.hypot(BOMBA.x - J.llamado.casa.x, BOMBA.z - J.llamado.casa.z) > 25);
+  if (!J.llamado) SIR.auto = true;
+  actualizarEscalera(dt);
+  // conos: autobomba estacionada en el incidente
+  const enLugar = J.llamado && Math.abs(BOMBA.vel) < .3 && Math.hypot(BOMBA.x - J.llamado.casa.x, BOMBA.z - J.llamado.casa.z) < 28;
+  CONOS.forEach((c, i) => { c.visible = !!enLugar; if (enLugar) { const s = Math.sin(BOMBA.h), co = Math.cos(BOMBA.h), d = BOMBA.largo / 2 + 2 + i * 2.2, lat = (i % 2 ? 1 : -1) * (.3 + i * .35); c.position.set(BOMBA.x - s * d + co * lat, 0, BOMBA.z - co * d - s * lat); } });
+  if (J.llamado) { const L = J.llamado; if (enLugar && !L.enLugar) { L.enLugar = true; radio("Dotación 1", "En el lugar. Comenzamos el ataque al fuego."); }
+    if (L.enLugar && !L.controlado && !fuegosActivos().length) { L.controlado = true; radio("Dotación 1", "Fuego controlado. Quedamos en enfriamiento."); radio("Central", "Recibido, Dotación 1. Buen trabajo."); } }
+  // hidrante: conectar con E y recargar el tanque
+  if (hidConectado && (Math.hypot(hidConectado.x - BOMBA.x, hidConectado.z - BOMBA.z) > 16 || yo.enBomba && Math.abs(BOMBA.vel) > 2)) { hidConectado = null; grande("🚒 Se desconectó el hidrante", "#ffd400"); }
+  if (hidConectado) { BOMBA.tanque = Math.min(1, BOMBA.tanque + dt * .06); const a = new THREE.Vector3(hidConectado.x, .45, hidConectado.z), b = salidaBomba(); b.y = .3;
+    const m = a.clone().lerp(b, .5); m.y = .08; lineaHid.geometry.dispose(); lineaHid.geometry = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 16, .07, 8); lineaHid.visible = true; } else lineaHid.visible = false;
+  if (!yo.enBomba && !yo.carga && (!pistaTxt || pistaTxt.startsWith("🚒 Traé"))) { const h = HIDRANTES.find(q => Math.hypot(q.x - yo.x, q.z - yo.z) < 2);
+    if (h) { if (hidConectado === h) { pistaTxt = "🚰 Hidrante conectado (" + Math.round(BOMBA.tanque * 100) + "%) · E: desconectar"; if (accion) { hidConectado = null; beep(300, .1); } }
+      else if (Math.hypot(h.x - BOMBA.x, h.z - BOMBA.z) < 14) { pistaTxt = "🚰 E: conectar el hidrante a la autobomba"; if (accion) { hidConectado = h; beep(500, .15, "sine"); grande("🚰 ¡Hidrante conectado! Cargando agua", "#7dd8ff"); radio("Dotación 1", "Conectados al hidrante de la esquina."); } }
+      else pistaTxt = "🚰 Hidrante: traé la autobomba más cerca (14 m)"; } }
+  if (!pistaTxt && vecinoVentana() && !ESC.obj && Math.hypot(yo.x - BOMBA.x, yo.z - BOMBA.z) < 14) pistaTxt = "🪜 Hay alguien en la ventana: L para levantar la escalera";
+  if (!pistaTxt && BOMBA.tanque < .3 && !hidConectado) pistaTxt = "💧 Poca agua: conectá un hidrante (E) o volvé al cuartel";
+}
+function luces(V, on) { const k = Math.floor(t * 7) % 2, k2 = Math.floor(t * 14) % 4; V.luces.forEach((l, i) => { const enc = on && (l.userData.lado === k) && k2 !== 3; l.material.color.setHex(enc ? l.userData.col : 0x221010); }); V.destello.intensity = on ? (k ? 30 : 12) : 0; V.destello.color.setHex(k || V === BOMBA ? 0xff2020 : 0x2050ff); }
 function guardarRecord() { try { const r = +(localStorage.getItem("bomberos-record") || 0); if (J.puntos > r) localStorage.setItem("bomberos-record", J.puntos); } catch (e) {} }
 function hud() {
   $("arriba").innerHTML = `🚒 Puntos: ${J.puntos.toLocaleString("es-AR")}<br>🔥 Apagados: ${J.apagados} · ❤️ Rescates: ${J.rescatados} · 🏚️ Perdidas: ${J.quemadas}<br><span style="opacity:.8">👨‍🚒 Compañero: ${comp.g.userData.nombre}</span>`;
@@ -509,7 +704,8 @@ function camaraSigue(dt) {
 }
 function loop() {
   requestAnimationFrame(loop); const dt = Math.min(.05, reloj.getDelta()); t += dt;
-  if (J.activo) { actualizarYo(dt); actualizarCompanero(dt); actualizarFuego(dt); actualizarVecinos(dt); actualizarAmbulancia(dt); }
+  if (J.activo) { actualizarYo(dt); actualizarCompanero(dt); actualizarFuego(dt); actualizarVecinos(dt); actualizarAmbulancia(dt); actualizarExtras(dt); }
+  actualizarSirenas();
   accion = false;
   ubicarVehiculo(BOMBA); ubicarVehiculo(AMB); BOMBA.ruedas.forEach(r => r.rotation.x += BOMBA.vel * dt / .55); AMB.ruedas.forEach(r => r.rotation.x += AMB.vel * dt / .55);
   luces(BOMBA, !!J.llamado || Math.abs(BOMBA.vel) > 1); luces(AMB, !!AMB.destino && !AMB.destino.vuelta);
@@ -522,7 +718,7 @@ function loop() {
 comp.g.userData.nombre = NOMBRES[Math.floor(Math.random() * NOMBRES.length)];
 try { const r = +(localStorage.getItem("bomberos-record") || 0); if (r) $("record").textContent = `🏆 Tu récord: ${r.toLocaleString("es-AR")} puntos`; } catch (e) {}
 $("jugar").onclick = () => { $("menu").style.display = "none"; J.activo = true; yaw = Math.PI; if (!TACTIL) renderer.domElement.requestPointerLock?.(); grande("🚒 Esperá el llamado en el cuartel", "#ffd400"); setTimeout(nuevoLlamado, 3500); };
-window.__J = { J, yo, BOMBA, AMB, comp, CASAS, nuevoLlamado, fuegosActivos, choca, get t() { return t; }, set yaw(v) { yaw = v; }, set agua(v) { mouseAbajo = v; } };
+window.__J = { J, SIR, ESC, HIDRANTES, apuntarEscalera, get hid() { return hidConectado; }, yo, BOMBA, AMB, comp, CASAS, nuevoLlamado, fuegosActivos, choca, get t() { return t; }, set yaw(v) { yaw = v; }, set agua(v) { mouseAbajo = v; } };
 loop();
 </script>
 </body>
