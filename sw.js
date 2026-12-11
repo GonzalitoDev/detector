@@ -1,9 +1,9 @@
 // Funciona sin internet: guarda todo el sitio en el teléfono la primera vez que se abre con conexión.
 // Para los archivos del sitio: responde al instante con lo guardado y, si hay internet, lo actualiza para la próxima vez.
 // Lo que viene de afuera (ranking, online, imágenes de IA) va directo a internet; sin conexión, los juegos siguen sin eso.
-const VERSION = "juegos-v2";
+const VERSION = "juegos-v3";
 const ARCHIVOS = [
-  "./", "index.html", "policias.html", "pelea.html", "cartas.html", "comida.html", "gallina.html", "multi.html", "disparos.html",
+  "./", "index.html", "policias.html", "bomberos.html", "pelea.html", "cartas.html", "comida.html", "gallina.html", "multi.html", "disparos.html",
   "chat.html", "sims.html", "vip.html", "admin.html", "comun.js", "db.js", "voz.js", "admin.js",
   "vendor/three.module.js", "vendor/supabase.min.js", "manifest.json", "iconos/icono-192.png", "iconos/icono-512.png",
 ];

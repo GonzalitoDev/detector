@@ -11,7 +11,7 @@ const fs = require("fs");
 const url = require("url");
 const crypto = require("crypto");
 const SITIO = process.env.JUEGOS_SITIO || "https://gonzalitodev.github.io/detector/";   // (la variable es solo para probar)
-const ARCHIVOS = ["index.html", "policias.html", "pelea.html", "cartas.html", "comida.html", "gallina.html", "multi.html", "disparos.html",
+const ARCHIVOS = ["index.html", "policias.html", "bomberos.html", "pelea.html", "cartas.html", "comida.html", "gallina.html", "multi.html", "disparos.html",
   "chat.html", "sims.html", "vip.html", "admin.html", "comun.js", "db.js", "voz.js", "admin.js", "sw.js",
   "vendor/three.module.js", "vendor/supabase.min.js", "manifest.json", "iconos/icono-192.png", "iconos/icono-512.png"];
 protocol.registerSchemesAsPrivileged([{ scheme: "juegos", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
