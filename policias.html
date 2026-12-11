@@ -452,7 +452,7 @@ const RESERVADOS = [ { x1: -28, x2: -12, z1: 44, z2: 60 },   // manzana del Hote
   { x1: -52, x2: -36, z1: -4, z2: 12 }, { x1: -76, x2: -60, z1: -4, z2: 12 }, { x1: 20, x2: 36, z1: -4, z2: 12 }, { x1: 39, x2: 49, z1: -48, z2: -40 },
   { x1: 20, x2: 36, z1: -76, z2: -60 },
   { x1: -76, x2: -60, z1: 68, z2: 84 }, { x1: 44, x2: 60, z1: 44, z2: 60 },
-  { x1: 44, x2: 60, z1: 68, z2: 84 }, { x1: -28, x2: -12, z1: 20, z2: 36 } ];   // estadio y Comisaría 1ª   // bomberos y hospital   // manzana de la Catedral
+  { x1: 44, x2: 60, z1: 68, z2: 84 }, { x1: -28, x2: -12, z1: 20, z2: 36 }, { x1: -52, x2: -36, z1: 20, z2: 36 } ];   // + parque de diversiones   // estadio y Comisaría 1ª   // bomberos y hospital   // manzana de la Catedral
 function poner(e) { if (!RESERVADOS.some(R => e.x1 < R.x2 + 2 && e.x2 > R.x1 - 2 && e.z1 < R.z2 + 2 && e.z2 > R.z1 - 2)) edificios.push(e); }
 generarCiudad();
 // Aeropuerto, afuera de la ciudad hacia el este (se entra por la calle z = 16)
@@ -1986,6 +1986,148 @@ function actualizarDia() {
 { const h = document.createElement("div"); h.id = "hora"; h.style.cssText = "position:fixed;bottom:172px;left:14px;z-index:20;color:#fff;font:bold 13px system-ui;background:#0008;padding:3px 10px;border-radius:10px;pointer-events:none"; document.body.appendChild(h); }
 function actualizarMasCiudad(t) { const k = actualizarDia(); actualizarHeliPatrulla(t, k);
   const r = actualizarRehenes(t), e = actualizarEstadio(t), p = actualizarPuerto(t), c = actualizarComisaria(); return r || c || p || e; }
+// ================== MÁS COSAS: CENTRAL POR RADIO, PELUQUERÍA, CÁMARAS, K9, PARQUE DE DIVERSIONES Y RADIO DEL AUTO ==================
+// Vista especial de la cámara (cámaras de seguridad y juegos del parque): si VISTA.f existe, mueve la cámara antes de dibujar
+const VISTA = { f: null };
+{ const _r = renderer.render.bind(renderer); renderer.render = (E, c) => { if (VISTA.f && c === camara) VISTA.f(camara); _r(E, c); }; }
+function rumbo(dx, dz) { return ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8]; }
+function panel(id, html) { let d = $(id); if (!d) { d = document.createElement("div"); d.id = id; d.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;background:#14181fee;color:#fff;padding:18px 22px;border-radius:14px;font:14px system-ui;min-width:280px;max-width:92vw;max-height:82vh;overflow:auto;border:2px solid #75aadb"; document.body.appendChild(d); }
+  d.innerHTML = html; d.style.display = "block"; document.exitPointerLock?.(); return d; }
+const BTN = "margin:4px;padding:9px 12px;border:0;border-radius:9px;font-weight:800;cursor:pointer";
+// ---- 1) Central por radio: cada 40 s avisa dónde vieron a un ladrón ----
+const CENTRAL = { prox: 0 };
+function actualizarCentral() {
+  if (!yo || yo.equipo !== "poli" || !jugando || Date.now() < CENTRAL.prox) return;
+  CENTRAL.prox = Date.now() + 40000;
+  const libres = Object.values(jug).filter(s => s.equipo === "ladron" && !s.preso); if (!libres.length) return;
+  const s = libres[Math.floor(Math.random() * libres.length)], d = Math.round(Math.hypot(s.x - yo.x, s.z - yo.z));
+  const como = autos.some(a => a.conductor === s.id) ? "escapando en un auto" : "a pie";
+  feed(`📻 Central: "Vieron a ${s.nombre} ${como}, a ${d} m al ${rumbo(s.x - yo.x, s.z - yo.z)}"`);
+  capturas[s.id] = Math.max(capturas[s.id] || 0, Date.now() + 5000);
+  beep(1200, .05, "square", .03); setTimeout(() => beep(900, .05, "square", .03), 80);
+}
+// ---- 2) Peluquería y ropa: pelo, peinado, barba y anteojos (se guarda en el navegador) ----
+const LOOK = { pelos: [0x1a1210, 0x3a2414, 0x0a0a0a, 0x5a3a1e, 0xb08a50, 0x8a2a14, 0x9a9a9a, 0xe8d8a0],
+  nomPelos: ["Castaño oscuro", "Castaño", "Negro", "Marrón", "Rubio", "Colorado", "Canoso", "Platinado"],
+  get() { try { return JSON.parse(localStorage.getItem("polis-look") || "{}"); } catch (e) { return {}; } },
+  set(v) { try { localStorage.setItem("polis-look", JSON.stringify(v)); } catch (e) {} if (yo) yo.meshDiv = ""; } };
+function abrirPelu() { const L = LOOK.get(), b = (k, v, t, on) => `<button data-k="${k}" data-v="${v}" style="${BTN};background:${on ? "#ffd400" : "#2a3140"};color:${on ? "#000" : "#fff"}">${t}</button>`;
+  const d = panel("pelu", `<b style="font-size:18px">💈 Peluquería y Ropa</b><div style="opacity:.7;margin-bottom:6px">Cada cambio cuesta $100</div>
+    <b>Color de pelo</b><br>${LOOK.nomPelos.map((n, i) => b("pelo", i, n, L.pelo === i)).join("")}<br>
+    <b>Peinado</b><br>${[["corto", "Corto"], ["largo", "Largo"], ["rapado", "Rapado"]].map(([v, t]) => b("peinado", v, t, (L.peinado || "corto") === v)).join("")}<br>
+    <b>Extras</b><br>${b("barba", L.barba ? 0 : 1, L.barba ? "Sacar barba" : "Dejarse barba", L.barba)}${b("anteojos", L.anteojos ? 0 : 1, L.anteojos ? "Sacar anteojos" : "Anteojos de sol", L.anteojos)}
+    <br><button id="pelu-x" style="${BTN};background:#75aadb;margin-top:10px">Listo</button>`);
+  d.querySelectorAll("[data-k]").forEach(x => x.onclick = () => { if (BILLE.plata < 100) { grande("💸 No te alcanza ($100)", "#ff6a6a"); return; }
+    const L2 = LOOK.get(), k = x.dataset.k, v = x.dataset.v; L2[k] = k === "pelo" ? +v : k === "peinado" ? v : !!+v; BILLE.plata = BILLE.plata - 100; LOOK.set(L2); beep(700, .06, "triangle"); abrirPelu(); });
+  $("pelu-x").onclick = () => { d.style.display = "none"; grande("💈 ¡Quedaste bárbaro!", "#ffd400"); }; }
+// ---- 3) Cámaras de seguridad: monitor en la Comisaría 1ª ----
+const CAMS = { lista: [{ n: "Banco", p: [14, 7, -26], m: [4, 1, -40] }, { n: "Estadio", p: [64, 10, 62], m: [52, 1, 76] }, { n: "Puerto (muelle)", p: [-116, 7, -22], m: [-138, 0, -34] },
+  { n: "Casa de Gobierno", p: [40, 8, 18], m: [28, 2, 2] }, { n: "Catedral", p: [40, 9, -56], m: [28, 3, -68] }, { n: "Entrada al aeropuerto", p: [90, 8, 6], m: [100, 1, 16] },
+  { n: "Hospital", p: [64, 6, 68], m: [52, 1, 58] }, { n: "Autopista", p: [0, 12, -6], m: [30, 0, -20] }], k: -1, monitor: { x: -15.4, z: 29.4 } };
+{ caja(1.2, .9, .6, 0x2a2d33, CAMS.monitor.x + .2, .45, CAMS.monitor.z + .8, true);
+  for (let i = 0; i < 4; i++) caja(.5, .32, .05, new THREE.MeshBasicMaterial({ color: [0x3a7a5a, 0x5a7aa0, 0x7a6a4a, 0x4a5a7a][i] }), CAMS.monitor.x - .1 + (i % 2) * .55, 1.15 + Math.floor(i / 2) * .36, CAMS.monitor.z + .52); }
+function verCamara(k) { CAMS.k = k; const C = CAMS.lista[k];
+  VISTA.f = cam => { cam.position.set(C.p[0], C.p[1], C.p[2]); cam.lookAt(C.m[0], C.m[1], C.m[2]); };
+  const d = panel("cams", `<b>📹 CÁM ${k + 1}/${CAMS.lista.length} · ${C.n}</b> <span style="color:#ff4040">● REC</span><br>
+    <button id="cam-a" style="${BTN};background:#2a3140;color:#fff">◀ Anterior</button><button id="cam-s" style="${BTN};background:#2a3140;color:#fff">Siguiente ▶</button><button id="cam-x" style="${BTN};background:#d03030;color:#fff">Salir</button>`);
+  d.style.top = "auto"; d.style.bottom = "20px"; d.style.transform = "translateX(-50%)"; d.style.background = "#000a";
+  $("cam-a").onclick = () => verCamara((k + CAMS.lista.length - 1) % CAMS.lista.length); $("cam-s").onclick = () => verCamara((k + 1) % CAMS.lista.length);
+  $("cam-x").onclick = () => { VISTA.f = null; CAMS.k = -1; d.style.display = "none"; }; }
+// ---- 4) Perro policía (K9): lo buscás en el canil de la comisaría, te sigue y huele a los ladrones ----
+const K9 = { activo: false, mesh: null, x: 0, z: 0, prox: 0, canil: { x: -16.5, z: 22.4 } };
+{ const g = K9.mesh = new THREE.Group(), pel = LM(0x6a4a2a), osc = LM(0x1a1410);
+  const cu = new THREE.Mesh(new THREE.BoxGeometry(.28, .26, .7), pel); cu.position.y = .45; g.add(cu);
+  const lomo = new THREE.Mesh(new THREE.BoxGeometry(.24, .08, .5), osc); lomo.position.set(0, .6, -.05); g.add(lomo);
+  const ca = new THREE.Mesh(new THREE.BoxGeometry(.22, .22, .26), pel); ca.position.set(0, .68, .42); g.add(ca);
+  const ho = new THREE.Mesh(new THREE.BoxGeometry(.12, .1, .18), osc); ho.position.set(0, .62, .6); g.add(ho);
+  for (const x of [-.07, .07]) { const o = new THREE.Mesh(new THREE.ConeGeometry(.05, .14, 4), osc); o.position.set(x, .84, .38); g.add(o); }
+  const co = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, .3), osc); co.position.set(0, .58, -.45); co.rotation.x = .6; g.add(co);
+  const ch = new THREE.Mesh(new THREE.BoxGeometry(.3, .14, .3), LM(0x1e3c78)); ch.position.set(0, .5, .05); g.add(ch);   // chaleco K9
+  K9.patas = [[-.1, .25], [.1, .25], [-.1, -.25], [.1, -.25]].map(([x, z]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(.07, .32, .07), pel); p.position.set(x, .16, z); g.add(p); return p; });
+  g.position.set(K9.canil.x, 0, K9.canil.z - .8); escena.add(g);
+  caja(1, .8, 1, 0x8a5a2a, K9.canil.x, .4, K9.canil.z + .4, true); const t = new THREE.Mesh(new THREE.ConeGeometry(.8, .5, 4), LM(0x5a2a1a)); t.rotation.y = Math.PI / 4; t.position.set(K9.canil.x, 1.05, K9.canil.z + .4); escena.add(t); }
+function actualizarK9(t, dt) {
+  const g = K9.mesh;
+  if (K9.activo && yo && !yo.preso) { const ox = yo.x - Math.sin(yo.rot || 0) * 1.4 + 1, oz = yo.z - Math.cos(yo.rot || 0) * 1.4, dx = ox - K9.x, dz = oz - K9.z, d = Math.hypot(dx, dz);
+    if (d > 30) { K9.x = ox; K9.z = oz; } else if (d > .3) { const v = Math.min(d, (miAuto ? 30 : 9) * dt); K9.x += dx / d * v; K9.z += dz / d * v; g.rotation.y = Math.atan2(dx, dz); }
+    g.position.set(K9.x, 0, K9.z); g.visible = !miAuto; K9.patas.forEach((p, i) => p.rotation.x = d > .3 ? Math.sin(t / 70 + i * 1.6) * .5 : 0);
+    if (Date.now() > K9.prox) for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso && Math.hypot(s.x - K9.x, s.z - K9.z) < 16) {
+      K9.prox = Date.now() + 15000; capturas[s.id] = Math.max(capturas[s.id] || 0, Date.now() + 10000); feed(`🐕 ¡Guau! El perro olió a ${s.nombre} a ${Math.round(Math.hypot(s.x - yo.x, s.z - yo.z))} m`);
+      beep(260, .12, "sawtooth", .05); setTimeout(() => beep(240, .14, "sawtooth", .05), 180); break; } }
+  else { g.position.set(K9.canil.x, 0, K9.canil.z - .8); g.visible = true; }
+  if (!yo || yo.equipo !== "poli" || yo.preso || miAuto || Math.hypot(yo.x - K9.canil.x, yo.z - (K9.canil.z - .9)) > 1.8) return "";
+  if (accionPedida) { accionPedida = false; K9.activo = !K9.activo; K9.x = K9.canil.x; K9.z = K9.canil.z - .8; grande(K9.activo ? "🐕 ¡Tenés compañero! El K9 huele ladrones a 16 m" : "🐕 Dejaste al perro en el canil", "#ffd400"); }
+  return K9.activo ? "🐕 E: dejar al perro en el canil" : "🐕 E: llevarte al perro policía (K9)";
+}
+// ---- 5) Parque de diversiones (manzana x -52..-36, z 20..36): vuelta al mundo y montaña rusa; peluquería en la esquina ----
+const PARQUE = { rueda: null, cabinas: [], carro: null, pista: [], subido: 0, juego: "", puerta: { x: -46, z: 19 }, pelu: { x: -38.5, z: 19 } };
+{ const P = PARQUE;
+  caja(16, .06, 16, 0x6aa060, -44, .03, 28);
+  edificios.push({ x1: -51.2, x2: -36.8, z1: 21.6, z2: 35.2, h: 3 });   // adentro del parque no se camina: se mira desde la vereda o se sube a los juegos
+  for (let x = -52; x < -36; x += .5) { if (x > -47.5 && x < -44.5) continue; const r = new THREE.Mesh(new THREE.BoxGeometry(.05, 1.1, .05), LM(0xd0d0d0)); r.position.set(x, .55, 21.3); escena.add(r); }
+  const arco = cartel("🎡 PARQUE DE DIVERSIONES", "#c0306a"); arco.scale.set(6.4, 1.3, 1); arco.position.set(-46, 3.6, 21.3); escena.add(arco);
+  for (const x of [-47.6, -44.4]) caja(.25, 3.2, .25, 0xc0306a, x, 1.6, 21.3);
+  // Vuelta al mundo
+  const R = 5.2, cx = -48, cy = 6.6, cz = 30;
+  for (const s of [-1, 1]) { const p1 = caja(.25, 7.2, .25, 0x9a9ea8, cx - 1.8 * s, 3.4, cz - .9); p1.rotation.z = .25 * s; const p2 = caja(.25, 7.2, .25, 0x9a9ea8, cx - 1.8 * s, 3.4, cz + .9); p2.rotation.z = .25 * s; }
+  const rueda = P.rueda = new THREE.Group(); rueda.position.set(cx, cy, cz); escena.add(rueda);
+  const aro = new THREE.Mesh(new THREE.TorusGeometry(R, .1, 6, 40), LM(0xf2f2f2)); aro.rotation.y = Math.PI / 2; rueda.add(aro);
+  const cols = [0xd02020, 0x1e5fd0, 0xffd400, 0x20a040, 0xc0306a, 0xff7010, 0x7a40c0, 0x10a0a0];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, ra = new THREE.Mesh(new THREE.BoxGeometry(.06, R, .06), LM(0xdadada)); ra.position.set(0, Math.sin(a) * R / 2, Math.cos(a) * R / 2); ra.rotation.x = -a + Math.PI / 2; rueda.add(ra);
+    const c = new THREE.Mesh(new THREE.BoxGeometry(.9, .8, .9), LM(cols[i])); escena.add(c); P.cabinas.push({ c, a }); }
+  const luces = new THREE.Mesh(new THREE.TorusGeometry(R + .15, .06, 4, 40), new THREE.MeshBasicMaterial({ color: 0xffe080 })); luces.rotation.y = Math.PI / 2; rueda.add(luces);
+  // Montaña rusa: circuito con subidas y bajadas sobre pilares
+  const pts = []; for (let i = 0; i < 80; i++) { const a = i / 80 * Math.PI * 2; pts.push(new THREE.Vector3(-40.5 + Math.cos(a) * 3.3, 1.2 + 2.6 * Math.max(0, Math.sin(a * 2 + .6)) + 1.2 * Math.sin(a * 3) ** 2, 28 + Math.sin(a) * 6)); }
+  const curva = P.curva = new THREE.CatmullRomCurve3(pts, true);
+  const via = new THREE.Mesh(new THREE.TubeGeometry(curva, 160, .12, 5, true), LM(0xd02020)); escena.add(via);
+  for (let i = 0; i < 80; i += 4) { const q = pts[i]; caja(.12, q.y, .12, 0x6a6e78, q.x, q.y / 2, q.z); }
+  const carro = P.carro = new THREE.Group(); for (let k = 0; k < 3; k++) { const v = new THREE.Mesh(new THREE.BoxGeometry(.7, .45, .9), LM(k % 2 ? 0x1e5fd0 : 0xffd400)); v.position.z = -k * 1; carro.add(v); } escena.add(carro);
+  // Peluquería y ropa (kiosco en la esquina)
+  caja(3.4, 2.8, 2.4, 0xf2e8d8, -38.5, 1.4, 23, true); caja(3.6, .2, 2.7, 0x1e5fd0, -38.5, 2.9, 22.9);
+  const pal = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 1.2, 10), new THREE.MeshBasicMaterial({ map: textura((c, w, h) => { for (let i = -4; i < 12; i++) { c.fillStyle = ["#d02020", "#fff", "#1e5fd0", "#fff"][(i + 8) % 4]; c.beginPath(); c.moveTo(0, i * 16); c.lineTo(w, i * 16 + 30); c.lineTo(w, i * 16 + 46); c.lineTo(0, i * 16 + 16); c.fill(); } }, 64, 128) }));
+  pal.position.set(-36.9, 1.6, 21.7); escena.add(pal); P.palo = pal;
+  const cp = cartel("💈 PELUQUERÍA Y ROPA", "#1e5fd0"); cp.scale.set(4.6, 1, 1); cp.position.set(-38.5, 3.6, 21.6); escena.add(cp); }
+function actualizarParque(t) {
+  const P = PARQUE, tt = Date.now() / 1000, ang = tt * .25;
+  P.rueda.rotation.x = ang; for (const { c, a } of P.cabinas) c.position.set(P.rueda.position.x, P.rueda.position.y + Math.sin(a + ang) * 5.2 - .6, P.rueda.position.z + Math.cos(a + ang) * 5.2);
+  const u = tt / 14 % 1; P.carro.position.copy(P.curva.getPointAt(u)); P.carro.position.y += .3; P.carro.lookAt(P.curva.getPointAt((u + .01) % 1).add(new THREE.Vector3(0, .3, 0)));
+  P.palo.rotation.y = tt * 2;
+  P.carro.visible = !(P.subido && P.juego === "rusa");
+  if (P.subido) { if (Date.now() > P.subido) { P.subido = 0; VISTA.f = null; grande(P.juego === "rueda" ? "🎡 ¡Qué vista!" : "🎢 ¡AAAAHHH! ¡Otra vez!", "#ffd400"); } return "🎢 Disfrutá el viaje..."; }
+  if (!yo || yo.preso || miAuto || yo.esposado) return "";
+  if (Math.hypot(yo.x - P.pelu.x, yo.z - P.pelu.z) < 2.2) { if (accionPedida) { accionPedida = false; abrirPelu(); } return "💈 E: peluquería y ropa (cambiá tu look)"; }
+  if (Math.hypot(yo.x - P.puerta.x, yo.z - P.puerta.z) < 2.4) {
+    if (accionPedida) { accionPedida = false; if (BILLE.plata < 50) { grande("💸 La entrada sale $50", "#ff6a6a"); return ""; } BILLE.plata = BILLE.plata - 50;
+      P.juego = Math.floor(Date.now() / 1000) % 2 ? "rueda" : "rusa"; P.subido = Date.now() + (P.juego === "rueda" ? 16000 : 14000);
+      if (P.juego === "rueda") { const cab = P.cabinas[0]; VISTA.f = cam => { cam.position.set(cab.c.position.x + 1.2, cab.c.position.y + .9, cab.c.position.z); cam.lookAt(0, 6, 0); }; }
+      else VISTA.f = cam => { const u = Date.now() / 1000 / 14 % 1; const p = P.curva.getPointAt(u), q = P.curva.getPointAt((u + .02) % 1); cam.position.set(p.x, p.y + 1.5, p.z); cam.lookAt(q.x, q.y + 1.2, q.z); };
+      grande(P.juego === "rueda" ? "🎡 Subiste a la vuelta al mundo" : "🎢 ¡Agarrate fuerte!", "#ffd400"); }
+    return "🎡 E: entrar a un juego ($50)"; }
+  return "";
+}
+// ---- 6) Radio del auto: música y noticias de la ciudad mientras manejás (tecla 0 la prende/apaga) ----
+const RADIOA = { on: true, prox: 0, nota: 0, noticia: 0, el: null, temas: [[523, 659, 784, 659, 587, 698, 880, 698], [392, 494, 587, 494, 440, 523, 659, 523], [330, 392, 494, 392, 349, 440, 523, 440]] };
+{ const d = RADIOA.el = document.createElement("div"); d.style.cssText = "display:none;position:fixed;bottom:172px;right:14px;z-index:20;color:#fff;font:12px system-ui;background:#000a;padding:6px 10px;border-radius:10px;max-width:300px;cursor:pointer"; document.body.appendChild(d);
+  d.onclick = () => { RADIOA.on = !RADIOA.on; }; addEventListener("keydown", e => { if (e.code === "Digit0" && e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") RADIOA.on = !RADIOA.on; }); }
+function noticias() { const out = ["Hoy en la ciudad: tránsito normal en la autopista.", CLIMA.lluvia ? "Alerta por tormenta: manejen con cuidado." : "Pronóstico: cielo despejado, ideal para salir.",
+  `Fútbol: en el Estadio Municipal va ${EST.goles.replace(/true|false/, "").replace("-", " a ")} entre Deportivo y Atlético.`];
+  if (REH.grupo.visible) out.push("Urgente: toma de rehenes en el banco, la policía está negociando.");
+  if (INCENDIO.fuego && INCENDIO.fuego.visible) out.push("Urgente: incendio en la ciudad, trabajan los bomberos.");
+  if (PREF.contra.visible) out.push("Prefectura investiga un barco sospechoso en el puerto.");
+  const l = Object.values(jug).filter(s => s.equipo === "ladron" && !s.preso).length; out.push(l ? `Hay ${l} ladrón${l > 1 ? "es" : ""} suelto${l > 1 ? "s" : ""} en la ciudad.` : "La ciudad está tranquila: todos los ladrones están presos.");
+  return out; }
+function actualizarRadio() {
+  const R = RADIOA; if (!miAuto || !jugando) { R.el.style.display = "none"; return; }
+  R.el.style.display = "block";
+  if (!R.on) { R.el.innerHTML = "📻 Radio apagada · <b>0</b> para prender"; return; }
+  if (Date.now() > R.prox) { const tema = R.temas[Math.floor(Date.now() / 30000) % R.temas.length]; beep(tema[R.nota % tema.length], .16, "triangle", .012); if (R.nota % 2 === 0) beep(tema[R.nota % tema.length] / 2, .3, "sine", .01); R.nota++; R.prox = Date.now() + 260; }
+  const n = noticias(), k = Math.floor(Date.now() / 6000) % n.length;
+  R.el.innerHTML = `📻 <b>Radio Ciudad 98.5</b> · 🎵 sonando<br><span style="opacity:.85">📰 ${n[k]}</span><br><span style="opacity:.5">0: apagar</span>`;
+}
+function actualizarMas2(t, dt) { actualizarCentral(); actualizarRadio(); const k = actualizarK9(t, dt), p = actualizarParque(t);
+  let c = "";
+  if (yo && yo.equipo === "poli" && !yo.preso && !miAuto && Math.hypot(yo.x - CAMS.monitor.x, yo.z - CAMS.monitor.z) < 1.8 && CAMS.k < 0) { if (accionPedida) { accionPedida = false; verCamara(0); } c = "📹 E: ver las cámaras de seguridad"; }
+  return p || k || c; }
 // ================== SERVICIO PENITENCIARIO (complejo con interior) ==================
 // Muro alto con alambre, torres de vigilancia, patio, y un pabellón con interior: guardia de entrada con mostrador,
 // pasillo, 8 celdas con rejas (algunas con internos), comedor y la palanca de las celdas al fondo.
@@ -2401,6 +2543,18 @@ function crearPickup() {
   escena.add(g); return g;
 }
 // Camioneta negra del Grupo Especial Táctico (para SWAT y Grupo Halcón)
+// Patrullero moderno (barra de luces LED larga y franjas reflectivas) y camión blindado (diseños propios)
+function crearPatrulleroNuevo() { const g = crearPatrullero("ciudad2"), B = c => new THREE.MeshBasicMaterial({ color: c });
+  const barra = new THREE.Mesh(new THREE.BoxGeometry(1.5, .1, .32), new THREE.MeshLambertMaterial({ color: 0x111111 })); barra.position.set(0, 1.58, -.1); g.add(barra);
+  for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(.22, .08, .3), B(i < 3 ? 0xff2020 : 0x2050ff)); l.position.set(-.6 + i * .24, 1.64, -.1); g.add(l); }
+  for (const x of [-1.01, 1.01]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.02, .1, 3.6), B(0xc8ff20)); f.position.set(x, .75, 0); g.add(f); }
+  return g; }
+function crearBlindado() { const g = crearCamioneta("UNIDAD BLINDADA"); g.scale.set(1.12, 1.2, 1.2);
+  const L = c => new THREE.MeshLambertMaterial({ color: c });
+  const torre = new THREE.Mesh(new THREE.CylinderGeometry(.35, .4, .35, 8), L(0x22262c)); torre.position.set(0, 2.05, -.4); g.add(torre);
+  for (const x of [-.95, .95]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.06, .6, 2.6), L(0x3a3f46)); p.position.set(x, .9, 0); g.add(p); }
+  const pa = new THREE.Mesh(new THREE.BoxGeometry(1.9, .3, .2), L(0x22262c)); pa.position.set(0, .5, 2.35); g.add(pa);
+  return g; }
 function crearCamioneta(texto = "GRUPO ESPECIAL TÁCTICO") {
   const g = new THREE.Group();
   const negro = new THREE.MeshLambertMaterial({ color: 0x17191c }), goma = new THREE.MeshLambertMaterial({ color: 0x0c0c0c });
@@ -2501,7 +2655,9 @@ const autos = (() => {
     .concat([110, 116, 122, 128, 134].map((x, k) => ({ i: tipos.length + 8 + k, tipo: k === 4 ? "camioneta" : "patrullero", pickup: k === 4, ciudad: true, r: k === 4 ? 1.5 : AUTO_R, max: 27, x0: x, z0: 150, h0: Math.PI, x, z: 150, h: Math.PI, vel: 0, conductor: null, sirena: true,
       tx: x, tz: 150, th: Math.PI, mesh: k === 4 ? crearPickup() : crearPatrullero("ciudad2") })))
     .concat([0, 1, 2, 3, 4, 5].map(k => { const x = 190 + (k % 3) * 2.4, z = k < 3 ? 108 : 113;   // motos de la USyD, bajo el tinglado de la base (andan de a dos)
-      return { i: tipos.length + 13 + k, tipo: "moto", usyd: true, r: .7, max: 33, x0: x, z0: z, h0: Math.PI, x, z, h: Math.PI, vel: 0, conductor: null, sirena: true, tx: x, tz: z, th: Math.PI, mesh: crearMoto(false, true) }; }));   // patrulleros de la base de la Policía de la Ciudad   // auto blindado del Presidente, frente a la Casa de Gobierno   // motos del Grupo Halcón (galpón de la base) y camionetas policiales (cualquier poli)
+      return { i: tipos.length + 13 + k, tipo: "moto", usyd: true, r: .7, max: 33, x0: x, z0: z, h0: Math.PI, x, z, h: Math.PI, vel: 0, conductor: null, sirena: true, tx: x, tz: z, th: Math.PI, mesh: crearMoto(false, true) }; }))
+    .concat([-26, -20.5, -15].map((x, k) => ({ i: tipos.length + 19 + k, tipo: k === 0 ? "patrullero" : "camioneta", pickup: k > 0, nuevo: true, r: k === 0 ? AUTO_R : 1.6, max: [31, 26, 19][k], x0: x, z0: 17.6, h0: Math.PI / 2, x, z: 17.6, h: Math.PI / 2, vel: 0, conductor: null, sirena: true,
+      tx: x, tz: 17.6, th: Math.PI / 2, mesh: k === 0 ? crearPatrulleroNuevo() : k === 1 ? crearCamioneta("POLICÍA · UNIDAD MÓVIL") : crearBlindado() })));   // vehículos nuevos frente a la Comisaría 1ª   // patrulleros de la base de la Policía de la Ciudad   // auto blindado del Presidente, frente a la Casa de Gobierno   // motos del Grupo Halcón (galpón de la base) y camionetas policiales (cualquier poli)
 })();
 function resetAutos() { for (const a of autos) Object.assign(a, { x: a.x0, z: a.z0, tx: a.x0, tz: a.z0, h: a.h0, th: a.h0, vel: 0, conductor: null, sirena: true, balizas: false }); }
 let miAuto = null, sirenaT = 0, sirenaAlt = false, mirarAuto = 0;
@@ -2745,7 +2901,8 @@ function crearMuneco(equipo, nombre, clase, div, uni) {
   // Colores según quién es
   const camisa = ladron ? null : halcon ? 0x0d0d0d : swat ? 0x2b2f24 : U.camisa;
   const pantalon = ladron ? 0x23324a : halcon ? 0x0d0d0d : swat ? 0x2b2f24 : U.pantalon;
-  const piel = [0xe0ac7e, 0xc68e62, 0xf1c7a0, 0xa8714a, 0xd9a073, 0x8a5a3a][hash % 6], botas = 0x0c0c0c, pelo = [0x1a1210, 0x3a2414, 0x0a0a0a, 0x5a3a1e, 0x2a2a2a][(hash >> 3) % 5];
+  let LK = null; try { if (yo && nombre === yo.nombre) LK = LOOK.get(); } catch (e) {}   // look elegido en la peluquería (solo el tuyo)
+  const piel = [0xe0ac7e, 0xc68e62, 0xf1c7a0, 0xa8714a, 0xd9a073, 0x8a5a3a][hash % 6], botas = 0x0c0c0c, pelo = LK && LK.pelo != null ? LOOK.pelos[LK.pelo] : [0x1a1210, 0x3a2414, 0x0a0a0a, 0x5a3a1e, 0x2a2a2a][(hash >> 3) % 5];
   const mangaCorta = U && (uni === "celeste" || uni === "bonaerense") && !U.extra;
   const matCamisa = ladron ? new THREE.MeshLambertMaterial({ map: texRayas }) : L(camisa);
   const g = new THREE.Group();
@@ -2777,7 +2934,10 @@ function crearMuneco(equipo, nombre, clase, div, uni) {
   for (const x of [-.068, .068]) { caja(.055, .03, .02, B(0xf4f4f0), x, 1.9, .182); caja(.025, .03, .022, B(0x2a1a10), x, 1.9, .186); caja(.07, .018, .02, L(pelo), x, 1.945, .182);
     const ore = new THREE.Mesh(new THREE.SphereGeometry(.045, 8, 6), L(piel)); ore.scale.set(.5, 1, .8); ore.position.set(x > 0 ? .19 : -.19, 1.87, 0); g.add(ore); }
   caja(.04, .07, .05, L(piel), 0, 1.85, .2); caja(.08, .015, .02, B(0x7a3a30), 0, 1.78, .175);
-  if (!(swat || halcon)) { const pe = new THREE.Mesh(new THREE.SphereGeometry(.208, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), L(pelo)); pe.position.y = 1.88; pe.rotation.x = -.35; g.add(pe); }   // pelo corto
+  if (LK && !(swat || halcon)) { if (LK.peinado === "largo") caja(.36, .34, .12, L(pelo), 0, 1.74, -.15);
+    if (LK.barba) { caja(.3, .1, .05, L(pelo), 0, 1.76, .17); caja(.05, .12, .2, L(pelo), -.17, 1.8, .07); caja(.05, .12, .2, L(pelo), .17, 1.8, .07); }
+    if (LK.anteojos) { caja(.3, .015, .02, B(0x0a0a0a), 0, 1.915, .195); for (const x of [-.07, .07]) caja(.1, .055, .02, P(0x101418), x, 1.9, .2); } }
+  if (!(swat || halcon) && !(LK && LK.peinado === "rapado")) { const pe = new THREE.Mesh(new THREE.SphereGeometry(.208, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), L(pelo)); pe.position.y = 1.88; pe.rotation.x = -.35; g.add(pe); }   // pelo corto
   if (U) {
     // ---- Policía ----
     const civil = U.extra === "dios" || U.extra === "traje" || U.extra === "banda" || U.extra === "civil";
@@ -4388,7 +4548,7 @@ function loop(t) {
     if (autoPedido) { if (miAuto) bajarAuto(); else if (autoCerca) subirAuto(autoCerca); }
     autoPedido = false;
     if (!miAuto) CHOFER.ruta = null;
-    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); { const u = actualizarUsyd(), f = actualizarIncendio(t), h = actualizarHospital(), b = actualizarSubte(); const mc = actualizarMasCiudad(t); SS.usyd = h || b || mc || u || f; } actualizarClima(dt); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
+    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); { const u = actualizarUsyd(), f = actualizarIncendio(t), h = actualizarHospital(), b = actualizarSubte(); const mc = actualizarMasCiudad(t), m2 = actualizarMas2(t, dt); SS.usyd = h || b || m2 || mc || u || f; } actualizarClima(dt); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
     if (miAuto) { if (!(miAuto.presi && CHOFER.ruta && conduceChofer(miAuto, dt))) manejar(miAuto, dt); }
     else if (!yo.preso && Date.now() >= aturdidoHasta && Date.now() >= dormirHasta) {
       const f = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0) - joy.y;
