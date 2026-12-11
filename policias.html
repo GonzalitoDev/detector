@@ -4934,14 +4934,123 @@ const SERVICIOS = [
 ];
 const COLORES_CACHO = [0xd01010, 0x1a5ad0, 0x18a058, 0xf2c200, 0x8e44ad, 0xff7a1a, 0xffffff, 0x111111, 0xff4fa0, 0x00c8d8];
 const CONSEJOS = ["\"Pibe, los frenos andan joya. Pero no te mandes por la autopista a lo loco.\"", "\"Le cambié el aceite, quedó como nuevo.\"", "\"Ese ruidito era una tuerca floja, ya está.\"", "\"Si le ponés turbo, vas a volar, eh.\""];
+// ---- Changas en el taller de Cacho: minijuegos que pagan según cómo te salga ----
+const CHANGAS = [
+  { id: "rueda", nom: "🛞 Cambiar la rueda", d: "Ajustá las tuercas en estrella", paga: 300 },
+  { id: "aceite", nom: "🛢️ Cambiar el aceite", d: "Llená hasta la marca, sin pasarte", paga: 200 },
+  { id: "pintura", nom: "🎨 Pintar el auto", d: "Cubrí toda la chapa antes de que se seque", paga: 350 },
+  { id: "motor", nom: "⚙️ Arreglar el motor", d: "Repetí la secuencia de Cacho", paga: 400 },
+  { id: "gomas", nom: "🎯 Inflar las gomas", d: "Pará la aguja en la presión justa", paga: 250 },
+  { id: "lavado", nom: "🧽 Lavar el auto", d: "Sacá todo el barro rápido", paga: 200 },
+];
+function changasHTML() { return `<h3 style="margin:14px 0 0;grid-column:1/-1">🔧 Changas en el taller</h3><p style="margin:0 0 4px;opacity:.8;grid-column:1/-1">"¿Querés ganarte unos mangos, pibe? Dame una mano."</p>` +
+  CHANGAS.map(c => `<button data-changa="${c.id}">${c.nom} · hasta $${c.paga}<small>${c.d}</small></button>`).join(""); }
+function conectarChangas() { $("ca-lista").querySelectorAll("[data-changa]").forEach(b => b.onclick = () => jugarChanga(b.dataset.changa)); }
+function jugarChanga(id) {
+  const C = CHANGAS.find(c => c.id === id); let d = $("changa");
+  if (!d) { d = document.createElement("div"); d.id = "changa"; d.style.cssText = "position:fixed;inset:0;z-index:70;background:#000d;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;font:15px system-ui;touch-action:none"; document.body.appendChild(d); }
+  d.innerHTML = `<b style="font-size:20px">${C.nom}</b><div id="ch-msg" style="margin:6px;min-height:22px;text-align:center;padding:0 10px"></div>
+    <canvas id="ch-cv" width="420" height="280" style="background:#2a2d33;border-radius:12px;max-width:94vw;touch-action:none"></canvas>
+    <div id="ch-bot" style="margin-top:10px"></div><button id="ch-x" style="margin-top:10px;padding:8px 16px;border:0;border-radius:9px;background:#666;color:#fff;font-weight:800">Salir</button>`;
+  d.style.display = "flex"; $("cacho").style.display = "none";
+  const cv = $("ch-cv"), g = cv.getContext("2d"), W = cv.width, H = cv.height, msg = t => $("ch-msg").innerHTML = t;
+  let fin = false, raf = 0, handlers = [];
+  const on = (ev, f) => { cv.addEventListener(ev, f); handlers.push([ev, f]); };
+  const pos = e => { const r = cv.getBoundingClientRect(), p = e.touches ? e.touches[0] : e; return { x: (p.clientX - r.left) * W / r.width, y: (p.clientY - r.top) * H / r.height }; };
+  const cerrar = () => { fin = true; cancelAnimationFrame(raf); handlers.forEach(([e, f]) => cv.removeEventListener(e, f)); d.style.display = "none"; abrirCacho(); };
+  const terminar = (nota, texto) => { if (fin) return; fin = true; cancelAnimationFrame(raf); const plata = Math.round(C.paga * Math.max(0, Math.min(1, nota)) / 10) * 10;
+    if (plata > 0) { ganar(plata, "changa en el taller"); beep(880, .1, "triangle"); setTimeout(() => beep(1320, .15, "triangle"), 110); } else beep(160, .3, "sawtooth", .04);
+    msg(`${texto}<br><b style="color:${plata ? "#7dff8a" : "#ff6a6a"}">${plata ? `Cacho te pagó $${plata}` : "Cacho no te pagó nada"}</b>`);
+    $("ch-bot").innerHTML = `<button id="ch-otra" style="padding:8px 16px;border:0;border-radius:9px;background:#ffd400;font-weight:800">Otra vez</button>`; $("ch-otra").onclick = () => { handlers.forEach(([e, f]) => cv.removeEventListener(e, f)); jugarChanga(id); }; };
+  $("ch-x").onclick = cerrar; document.exitPointerLock?.();
+  const auto = (col, x = 70, y = 120, s = 1) => { g.fillStyle = col; g.beginPath(); g.roundRect(x, y + 30 * s, 280 * s, 70 * s, 18 * s); g.fill(); g.beginPath(); g.roundRect(x + 60 * s, y, 150 * s, 50 * s, 16 * s); g.fill();
+    g.fillStyle = "#9fd0ff"; g.fillRect(x + 75 * s, y + 10 * s, 55 * s, 30 * s); g.fillRect(x + 140 * s, y + 10 * s, 55 * s, 30 * s);
+    g.fillStyle = "#111"; for (const rx of [x + 60 * s, x + 220 * s]) { g.beginPath(); g.arc(rx, y + 100 * s, 26 * s, 0, 7); g.fill(); } };
+  if (id === "rueda") {   // tuercas en estrella: 0,2,4,1,3
+    const orden = [0, 2, 4, 1, 3], tu = [0, 1, 2, 3, 4].map(i => ({ x: 210 + Math.cos(i / 5 * Math.PI * 2 - Math.PI / 2) * 70, y: 140 + Math.sin(i / 5 * Math.PI * 2 - Math.PI / 2) * 70, ok: false }));
+    let k = 0, err = 0, t0 = performance.now();
+    msg("Tocá las tuercas <b>en estrella</b> (salteando una), empezando por la de arriba");
+    const dib = () => { if (fin) return; g.clearRect(0, 0, W, H); g.fillStyle = "#111"; g.beginPath(); g.arc(210, 140, 125, 0, 7); g.fill(); g.fillStyle = "#9aa0a8"; g.beginPath(); g.arc(210, 140, 100, 0, 7); g.fill();
+      g.fillStyle = "#6a7078"; g.beginPath(); g.arc(210, 140, 30, 0, 7); g.fill();
+      tu.forEach((p, i) => { g.fillStyle = p.ok ? "#3ddc5a" : "#d8d8d8"; g.beginPath(); g.arc(p.x, p.y, 16, 0, 7); g.fill(); g.fillStyle = "#333"; g.font = "bold 14px system-ui"; g.textAlign = "center"; g.fillText(p.ok ? "✓" : "", p.x, p.y + 5); });
+      g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(`⏱️ ${((performance.now() - t0) / 1000).toFixed(1)} s · errores: ${err}`, 10, 20); raf = requestAnimationFrame(dib); }; dib();
+    on("pointerdown", e => { if (fin) return; const p = pos(e), i = tu.findIndex(q => Math.hypot(q.x - p.x, q.y - p.y) < 22); if (i < 0 || tu[i].ok) return;
+      if (i === orden[k]) { tu[i].ok = true; k++; beep(500 + k * 80, .06, "square", .03); if (k === 5) { const s = (performance.now() - t0) / 1000; terminar(1 - err * .25 - Math.max(0, s - 6) * .05, `¡Rueda cambiada en ${s.toFixed(1)} s con ${err} error${err === 1 ? "" : "es"}!`); } }
+      else { err++; beep(150, .15, "sawtooth", .04); msg(`¡Esa no! En estrella: salteá una. Errores: ${err}`); if (err >= 4) terminar(0, "Cacho: \"¡Así se te sale la rueda en la autopista!\""); } });
+  }
+  if (id === "aceite") {
+    let nivel = 0, llenando = false, ultimo = performance.now(); const meta = .72;
+    msg("Mantené apretado para echar aceite. Soltá justo en la <b>marca verde</b>");
+    const dib = t => { if (fin) return; const dt = (t - ultimo) / 1000; ultimo = t; if (llenando) nivel = Math.min(1.05, nivel + dt * .32);
+      g.clearRect(0, 0, W, H); g.fillStyle = "#555"; g.fillRect(170, 40, 80, 220); g.fillStyle = "#c89a20"; g.fillRect(172, 258 - 216 * Math.min(1, nivel), 76, 216 * Math.min(1, nivel));
+      g.fillStyle = "#3ddc5a"; g.fillRect(160, 258 - 216 * meta - 6, 100, 12); g.fillStyle = "#fff"; g.font = "bold 14px system-ui"; g.fillText("MÁX", 270, 258 - 216 * meta + 5);
+      if (llenando) { g.fillStyle = "#c89a20"; g.fillRect(205, 0, 10, 42); }
+      if (nivel >= 1.0) terminar(0, "¡Se rebalsó el aceite por todo el piso!"); raf = requestAnimationFrame(dib); }; raf = requestAnimationFrame(dib);
+    const soltar = () => { if (!llenando || fin) return; llenando = false; if (nivel < .05) return; const e = Math.abs(nivel - meta); terminar(1 - e * 6, e < .03 ? "¡Justo en la marca, un relojito!" : nivel > meta ? "Te pasaste un poco..." : "Te quedaste corto..."); };
+    on("pointerdown", () => llenando = true); on("pointerup", soltar); on("pointerleave", soltar);
+  }
+  if (id === "pintura") {
+    const msk = document.createElement("canvas"); msk.width = W; msk.height = H; const m = msk.getContext("2d");
+    const color = ["#d01010", "#1a5ad0", "#18a058", "#f2c200", "#8e44ad"][Math.floor(Math.random() * 5)], pint = document.createElement("canvas"); pint.width = W; pint.height = H; const pg = pint.getContext("2d"); const comb = document.createElement("canvas"); comb.width = W; comb.height = H;
+    auto("#fff"); m.drawImage(cv, 0, 0); g.clearRect(0, 0, W, H);
+    const total = (() => { const a = m.getImageData(0, 0, W, H).data; let n = 0; for (let i = 3; i < a.length; i += 16) if (a[i] > 0) n++; return n; })();
+    let pintando = false, t0 = 0, pct = 0; msg("Arrastrá para pintar toda la chapa en <b>15 segundos</b>");
+    const medir = () => { const a = pg.getImageData(0, 0, W, H).data, b = m.getImageData(0, 0, W, H).data; let n = 0; for (let i = 3; i < a.length; i += 16) if (b[i] > 0 && a[i] > 0) n++; return n / total; };
+    const dib = () => { if (fin) return; g.clearRect(0, 0, W, H); g.globalAlpha = .3; g.drawImage(msk, 0, 0); g.globalAlpha = 1;
+      const cg = comb.getContext("2d"); cg.globalCompositeOperation = "source-over"; cg.clearRect(0, 0, W, H); cg.drawImage(msk, 0, 0); cg.globalCompositeOperation = "source-in"; cg.drawImage(pint, 0, 0); g.drawImage(comb, 0, 0);
+      const queda = t0 ? Math.max(0, 15 - (performance.now() - t0) / 1000) : 15; g.fillStyle = "#fff"; g.font = "bold 14px system-ui"; g.fillText(`⏱️ ${queda.toFixed(1)} s · ${Math.round(pct * 100)}%`, 10, 20);
+      if (t0 && queda <= 0) pct = medir(); if (pct > .97) terminar(1, "¡Quedó una pinturita!"); else if (t0 && queda <= 0) terminar((pct - .5) * 2, `Pintaste el ${Math.round(pct * 100)}% del auto`); if (!fin) raf = requestAnimationFrame(dib); }; dib();
+    const pinta = e => { if (!pintando || fin) return; const p = pos(e); pg.fillStyle = color; pg.beginPath(); pg.arc(p.x, p.y, 20, 0, 7); pg.fill(); };
+    on("pointerdown", e => { pintando = true; if (!t0) t0 = performance.now(); pinta(e); }); on("pointermove", pinta); on("pointerup", () => { pintando = false; pct = medir(); });
+  }
+  if (id === "motor") {
+    const partes = [{ n: "Bujías", c: "#d03030", x: 60, y: 60 }, { n: "Filtro", c: "#2a6ad0", x: 250, y: 60 }, { n: "Correa", c: "#2aa050", x: 60, y: 170 }, { n: "Batería", c: "#e0b020", x: 250, y: 170 }];
+    let sec = [], k = 0, mostrando = true, luz = -1, ronda = 0;
+    const dib = () => { if (fin) return; g.clearRect(0, 0, W, H); partes.forEach((p, i) => { g.fillStyle = luz === i ? "#fff" : p.c; g.globalAlpha = luz === i ? 1 : .75; g.beginPath(); g.roundRect(p.x, p.y, 110, 80, 14); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = luz === i ? p.c : "#fff"; g.font = "bold 16px system-ui"; g.textAlign = "center"; g.fillText(p.n, p.x + 55, p.y + 46); }); g.textAlign = "left"; raf = requestAnimationFrame(dib); }; dib();
+    const mostrar = () => { mostrando = true; sec.push(Math.floor(Math.random() * 4)); k = 0; ronda++; msg(`Ronda ${ronda}/5 · Mirá qué toca Cacho...`);
+      sec.forEach((s, i) => { setTimeout(() => { luz = s; beep(300 + s * 120, .2, "triangle", .04); }, 700 * i + 400); setTimeout(() => luz = -1, 700 * i + 900); });
+      setTimeout(() => { mostrando = false; msg(`Ronda ${ronda}/5 · ¡Ahora vos!`); }, 700 * sec.length + 500); };
+    mostrar();
+    on("pointerdown", e => { if (mostrando || fin) return; const p = pos(e), i = partes.findIndex(q => p.x > q.x && p.x < q.x + 110 && p.y > q.y && p.y < q.y + 80); if (i < 0) return;
+      luz = i; setTimeout(() => luz = -1, 200); beep(300 + i * 120, .15, "triangle", .04);
+      if (i !== sec[k]) { terminar((ronda - 1) / 5, `Te equivocaste en la ronda ${ronda}. "Dejá, lo termino yo."`); return; }
+      k++; if (k === sec.length) { if (ronda === 5) terminar(1, "¡El motor ronronea como un gatito!"); else { mostrando = true; setTimeout(mostrar, 600); } } });
+  }
+  if (id === "gomas") {
+    let goma = 0, total = 0, ang = 0, vel = 2.2, ultimo = performance.now(); const zona = [.62, .72];
+    msg("Tocá cuando la aguja esté en la <b>zona verde</b> (3 gomas)");
+    const dib = t => { if (fin) return; const dt = (t - ultimo) / 1000; ultimo = t; ang += vel * dt; const v = (Math.sin(ang) + 1) / 2;
+      g.clearRect(0, 0, W, H); g.lineWidth = 22; g.strokeStyle = "#555"; g.beginPath(); g.arc(210, 200, 130, Math.PI, 0); g.stroke();
+      g.strokeStyle = "#3ddc5a"; g.beginPath(); g.arc(210, 200, 130, Math.PI + zona[0] * Math.PI, Math.PI + zona[1] * Math.PI); g.stroke();
+      const a = Math.PI + v * Math.PI; g.lineWidth = 5; g.strokeStyle = "#ff4040"; g.beginPath(); g.moveTo(210, 200); g.lineTo(210 + Math.cos(a) * 120, 200 + Math.sin(a) * 120); g.stroke();
+      g.fillStyle = "#fff"; g.font = "bold 16px system-ui"; g.textAlign = "center"; g.fillText(`Goma ${goma + 1}/3 · ${Math.round(v * 50)} PSI`, 210, 240); g.textAlign = "left"; g.lineWidth = 1;
+      dib.v = v; raf = requestAnimationFrame(dib); }; raf = requestAnimationFrame(dib);
+    on("pointerdown", () => { if (fin) return; const v = dib.v, c = (zona[0] + zona[1]) / 2, e = Math.abs(v - c), p = v >= zona[0] && v <= zona[1] ? 1 - e * 4 : Math.max(0, .4 - e * 2);
+      total += p; goma++; vel += .9; beep(p > .7 ? 900 : 300, .1, "square", .03); msg(p > .7 ? "¡Perfecta!" : p > 0 ? "Más o menos..." : "¡Quedó desinflada!");
+      if (goma === 3) terminar(total / 3, `Promedio de las 3 gomas: ${Math.round(total / 3 * 100)}%`); });
+  }
+  if (id === "lavado") {
+    const manchas = Array.from({ length: 14 }, () => ({ x: 90 + Math.random() * 240, y: 110 + Math.random() * 100, r: 12 + Math.random() * 10, v: 1 }));
+    let t0 = performance.now(), frot = false; msg("Frotá el barro (arrastrá encima) en <b>12 segundos</b>");
+    const dib = () => { if (fin) return; g.clearRect(0, 0, W, H); auto("#e8e8e8", 70, 100); manchas.forEach(m => { if (m.v <= 0) return; g.globalAlpha = m.v; g.fillStyle = "#6a4a2a"; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 7); g.fill(); g.globalAlpha = 1; });
+      const queda = Math.max(0, 12 - (performance.now() - t0) / 1000), limp = manchas.filter(m => m.v <= 0).length;
+      g.fillStyle = "#fff"; g.font = "bold 14px system-ui"; g.fillText(`⏱️ ${queda.toFixed(1)} s · ${limp}/${manchas.length} limpias`, 10, 20);
+      if (limp === manchas.length) terminar(1, "¡Brilla como espejo!"); else if (queda <= 0) terminar(limp / manchas.length - .2, `Limpiaste ${limp} de ${manchas.length} manchas`);
+      raf = requestAnimationFrame(dib); }; dib();
+    const frota = e => { if (!frot || fin) return; const p = pos(e); for (const m of manchas) if (m.v > 0 && Math.hypot(m.x - p.x, m.y - p.y) < m.r + 10) { m.v -= .12; if (m.v <= 0) beep(1000, .04, "sine", .02); } };
+    on("pointerdown", e => { frot = true; frota(e); }); on("pointermove", frota); on("pointerup", () => frot = false);
+  }
+}
 function abrirCacho() {
   const auto = miPropio && Math.hypot(miPropio.x - yo.x, miPropio.z - yo.z) < 14 ? miPropio : null;
   document.exitPointerLock?.(); $("cacho").style.display = "block";
   $("ca-plata").textContent = `💵 Tu billetera: $${BILLE.plata.toLocaleString("es-AR")}`;
-  if (!auto) { $("ca-lista").innerHTML = `<p>"¡Hola, pibe! Soy Cacho. Traeme tu auto propio acá al taller y te lo dejo hecho una pinturita." <br><small>(Comprá uno en la concesionaria y estacionalo cerca)</small></p>`; return; }
+  if (!auto) { $("ca-lista").innerHTML = `<p>"¡Hola, pibe! Soy Cacho. Traeme tu auto propio acá al taller y te lo dejo hecho una pinturita." <br><small>(Comprá uno en la concesionaria y estacionalo cerca)</small></p>` + changasHTML(); conectarChangas(); return; }
   const mej = BILLE.garage.mejoras[auto.modeloId] || {};
   $("ca-lista").innerHTML = `<p>"¡Qué lindo ${MODELO(auto.modeloId).nom}! ¿Qué le hacemos?"</p>` + SERVICIOS.map(sv => { const ya = (sv.id === "turbo" && mej.turbo) || (sv.id === "neon" && mej.neon);
-    return `<button data-serv="${sv.id}" ${ya || BILLE.plata < sv.precio ? "disabled" : ""}>${sv.nom} ${ya ? "✅" : sv.precio ? `$${sv.precio.toLocaleString("es-AR")}` : "gratis"}<small>${sv.d}</small></button>`; }).join("");
+    return `<button data-serv="${sv.id}" ${ya || BILLE.plata < sv.precio ? "disabled" : ""}>${sv.nom} ${ya ? "✅" : sv.precio ? `$${sv.precio.toLocaleString("es-AR")}` : "gratis"}<small>${sv.d}</small></button>`; }).join("") + changasHTML();
+  conectarChangas();
   $("ca-lista").querySelectorAll("[data-serv]").forEach(b => b.onclick = () => { const sv = SERVICIOS.find(x => x.id === b.dataset.serv); if (BILLE.plata < sv.precio) return;
     BILLE.plata = BILLE.plata - sv.precio; const g = BILLE.garage, m = g.mejoras[auto.modeloId] = g.mejoras[auto.modeloId] || {};
     if (sv.id === "turbo") m.turbo = true; if (sv.id === "neon") m.neon = [0x00ffcc, 0xff00cc, 0x3d8aff, 0xffd400][Math.floor(Math.random() * 4)];
