@@ -451,7 +451,8 @@ const RESERVADOS = [ { x1: -28, x2: -12, z1: 44, z2: 60 },   // manzana del Hote
  { x1: -84, x2: 84, z1: -28, z2: -12 },   // fila de manzanas libre para la autopista
   { x1: -52, x2: -36, z1: -4, z2: 12 }, { x1: -76, x2: -60, z1: -4, z2: 12 }, { x1: 20, x2: 36, z1: -4, z2: 12 }, { x1: 39, x2: 49, z1: -48, z2: -40 },
   { x1: 20, x2: 36, z1: -76, z2: -60 },
-  { x1: -76, x2: -60, z1: 68, z2: 84 }, { x1: 44, x2: 60, z1: 44, z2: 60 } ];   // bomberos y hospital   // manzana de la Catedral
+  { x1: -76, x2: -60, z1: 68, z2: 84 }, { x1: 44, x2: 60, z1: 44, z2: 60 },
+  { x1: 44, x2: 60, z1: 68, z2: 84 }, { x1: -28, x2: -12, z1: 20, z2: 36 } ];   // estadio y Comisaría 1ª   // bomberos y hospital   // manzana de la Catedral
 function poner(e) { if (!RESERVADOS.some(R => e.x1 < R.x2 + 2 && e.x2 > R.x1 - 2 && e.z1 < R.z2 + 2 && e.z2 > R.z1 - 2)) edificios.push(e); }
 generarCiudad();
 // Aeropuerto, afuera de la ciudad hacia el este (se entra por la calle z = 16)
@@ -635,6 +636,7 @@ const coloresEd = [0x8a8fa3, 0xa38a7a, 0x7a8fa3, 0x9a9a9a, 0xb0a080, 0x6f7f8f];
   const texCharco = textura((g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, "rgba(255,220,150,.55)"); gr.addColorStop(1, "rgba(255,220,150,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const ch = instancias(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texCharco, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), charcos);
   ch.renderOrder = 1;
+  escena.userData.charcos = ch;
   for (const p of postes) edificios.push({ x1: p[0] - .15, x2: p[0] + .15, z1: p[2] - .15, z2: p[2] + .15, h: 0, arbol: true });
   // Terrazas: tanques de agua, aires acondicionados y antenas
   const tanques = [], aires = [], antenas = [];
@@ -1729,7 +1731,7 @@ function actualizarIncendio(t) {
 function actualizarHospital() {
   if (!yo || yo.preso || miAuto) return "";
   if (Math.hypot(yo.x - HOSP.recep.x, yo.z - HOSP.recep.z) < 2) {
-    if (accionPedida) { accionPedida = false; yo.res = 100; grande("🏥 \"Listo, ya estás como nuevo\"", "#7ac8c0"); beep(660, .1, "sine"); setTimeout(() => beep(990, .15, "sine"), 120); }
+    if (accionPedida) { accionPedida = false; yo.res = 100; MIS.sumar("hospital"); grande("🏥 \"Listo, ya estás como nuevo\"", "#7ac8c0"); beep(660, .1, "sine"); setTimeout(() => beep(990, .15, "sine"), 120); }
     return "🏥 E: que te atiendan en el hospital (resistencia al 100%)"; }
   return "";
 }
@@ -1752,7 +1754,7 @@ function abrirSubte(i) { document.exitPointerLock?.(); const d = $("subte"); d.s
   $("sb-lista").innerHTML = SUBTE.estaciones.map((E, k) => k === i ? "" : `<button data-k="${k}" style="padding:10px;border:0;border-radius:10px;background:#2a6ab0;color:#fff;font-weight:800">🚇 ${E.nom}</button>`).join("");
   $("sb-lista").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const E = SUBTE.estaciones[+b.dataset.k]; d.style.display = "none";
     const n = $("sb-negro"); n.textContent = "🚇 Viajando a " + E.nom + "..."; n.style.display = "flex"; beep(300, .3, "sine", .03);
-    setTimeout(() => { if (yo) { const l = lugarLibre({ x: E.x, z: E.z + 2.4 }, 1.5); yo.x = yo.tx = l.x; yo.z = yo.tz = l.z; } n.style.display = "none"; grande("🚇 Llegaste a " + E.nom, "#9fd0ff"); }, 1800); }); }
+    setTimeout(() => { if (yo) { const l = lugarLibre({ x: E.x, z: E.z + 2.4 }, 1.5); yo.x = yo.tx = l.x; yo.z = yo.tz = l.z; } n.style.display = "none"; MIS.sumar("subte"); grande("🚇 Llegaste a " + E.nom, "#9fd0ff"); }, 1800); }); }
 function actualizarSubte() {
   if (!yo || yo.preso || miAuto || yo.esposado) return "";
   const i = SUBTE.estaciones.findIndex(E => Math.hypot(yo.x - E.x, yo.z - E.z) < 2.4); if (i < 0) return "";
@@ -1781,6 +1783,209 @@ function actualizarClima(dt) {
   if (Date.now() > C.prox) { C.prox = Date.now() + 6000 + Math.random() * 10000; C.flash = .25; setTimeout(() => beep(55, .6, "sawtooth", .03), 400 + Math.random() * 900); }
   if (C.flash > 0) { C.flash -= dt; escena.background.setHex(C.flash > .12 || C.flash < .05 ? 0x8a96b0 : 0x10141c); if (C.flash <= 0) escena.background.setHex(0x10141c); }
 }
+// ================== MÁS CIUDAD: REHENES, HELICÓPTERO, ESTADIO, CONTRABANDO, COMISARÍA, DÍA/NOCHE Y MISIONES ==================
+const LM = c => new THREE.MeshLambertMaterial({ color: c });
+function caja(w, h, d, c, x, y, z, solido) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof c === "number" ? LM(c) : c); m.position.set(x, y, z); escena.add(m);
+  if (solido) edificios.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h }); return m; }
+// ---- Misiones diarias (se guardan en el navegador; tecla Q) ----
+const MIS = { pool: [
+  { id: "detener", t: "Detené a 2 ladrones", n: 2 }, { id: "rehenes", t: "Negociá la liberación de rehenes en el banco", n: 1 },
+  { id: "contrabando", t: "Interceptá un barco de contrabando en el puerto", n: 1 }, { id: "estadio", t: "Cobrá 2 veces el operativo del estadio", n: 2 },
+  { id: "interrogar", t: "Interrogá a un sospechoso en la Comisaría 1ª", n: 1 }, { id: "subte", t: "Viajá en subte", n: 1 },
+  { id: "hospital", t: "Pasá por el hospital", n: 1 }, { id: "helicoptero", t: "Dejá que el helicóptero marque a 1 ladrón cerca tuyo", n: 1 } ], premio: 500,
+  dia() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); },
+  hoy() { const d = this.dia(), out = [], p = this.pool.slice(); let s = d; while (out.length < 3) { s = (s * 9301 + 49297) % 233280; out.push(p.splice(s % p.length, 1)[0]); } return out; },
+  get est() { let e; try { e = JSON.parse(localStorage.getItem("polis-misiones") || "{}"); } catch (x) { e = {}; } if (e.dia !== this.dia()) e = { dia: this.dia(), prog: {}, ok: {} }; return e; },
+  set est(v) { try { localStorage.setItem("polis-misiones", JSON.stringify(v)); } catch (x) {} },
+  sumar(id) { const m = this.hoy().find(m => m.id === id); if (!m) return; const e = this.est; if (e.ok[id]) return;
+    e.prog[id] = (e.prog[id] || 0) + 1; if (e.prog[id] >= m.n) { e.ok[id] = 1; ganar(this.premio, "misión diaria"); grande("⭐ ¡MISIÓN CUMPLIDA!", "#ffd400"); beep(880, .1, "triangle"); setTimeout(() => beep(1320, .2, "triangle"), 120); }
+    else feed(`⭐ Misión: ${m.t} (${e.prog[id]}/${m.n})`); this.est = e; },
+  record() { try { return JSON.parse(localStorage.getItem("polis-record") || "{}"); } catch (x) { return {}; } } };
+function guardarRecord() { if (!yo) return; const r = MIS.record(), k = yo.nombre;
+  const v = yo.equipo === "poli" ? (yo.atrapados || 0) * 300 : (yo.robado || 0); if (v > (r[k] || 0)) { r[k] = v; try { localStorage.setItem("polis-record", JSON.stringify(r)); } catch (x) {} } }
+setInterval(guardarRecord, 5000);
+{ const d = document.createElement("div"); d.id = "misiones"; d.style.cssText = "display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;background:#14181fee;color:#fff;padding:18px 22px;border-radius:14px;font:14px system-ui;min-width:300px;max-width:92vw;max-height:80vh;overflow:auto;border:2px solid #ffd400";
+  document.body.appendChild(d);
+  addEventListener("keydown", e => { if (e.code !== "KeyQ" || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return; if (d.style.display === "block") { d.style.display = "none"; return; } abrirMisiones(); }); }
+function abrirMisiones() { const d = $("misiones"), e = MIS.est, esc2 = s => String(s).replace(/[<>&]/g, "");
+  const enVivo = Object.values(jug).map(s => ({ n: s.nombre, v: s.equipo === "poli" ? (s.atrapados || 0) * 300 : (s.robado || 0), i: s.equipo === "poli" ? "👮" : "🦹", yo: s === yo })).sort((a, b) => b.v - a.v).slice(0, 8);
+  const rec = Object.entries(MIS.record()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  d.innerHTML = `<b style="font-size:18px">⭐ Misiones de hoy</b> <span style="opacity:.6">(premio $${MIS.premio} c/u)</span><br>` +
+    MIS.hoy().map(m => `<div style="margin:6px 0">${e.ok[m.id] ? "✅" : "⬜"} ${m.t} <span style="opacity:.6">${Math.min(e.prog[m.id] || 0, m.n)}/${m.n}</span></div>`).join("") +
+    `<hr style="border-color:#333"><b style="font-size:16px">🏆 Ranking en vivo</b>` + enVivo.map((r, k) => `<div>${k + 1}. ${r.i} ${esc2(r.n)}${r.yo ? " <b>(vos)</b>" : ""} — ${r.v.toLocaleString("es-AR")} pts</div>`).join("") +
+    `<hr style="border-color:#333"><b style="font-size:16px">📜 Tus récords</b>` + (rec.length ? rec.map(([n, v]) => `<div>${esc2(n)} — ${v.toLocaleString("es-AR")} pts</div>`).join("") : "<div style='opacity:.6'>Todavía nada</div>") +
+    `<div style="margin-top:10px;opacity:.6">Tecla Q para cerrar</div><button id="mis-x" style="margin-top:8px;padding:8px 14px;border:0;border-radius:8px;background:#ffd400;font-weight:800">Cerrar</button>`;
+  d.style.display = "block"; document.exitPointerLock?.(); $("mis-x").onclick = () => d.style.display = "none"; }
+// ---- Banco: toma de rehenes cada 4 minutos (dura 1 minuto); un policía con E en el punto de negociación los libera ----
+const REH = { ciclo: 240000, dura: 60000, resuelto: -1, grupo: null, nego: null, rehenes: [] };
+{ const g = REH.grupo = new THREE.Group(); g.visible = false; escena.add(g);
+  const cono = new THREE.ConeGeometry(.25, .7, 8), naranja = LM(0xff6a10);
+  for (let x = -4; x <= 12; x += 2) { const c = new THREE.Mesh(cono, naranja); c.position.set(x, .35, -33); g.add(c); }
+  const cinta = new THREE.Mesh(new THREE.BoxGeometry(16, .08, .02), new THREE.MeshBasicMaterial({ color: 0xffd400 })); cinta.position.set(4, .8, -33); g.add(cinta);
+  const pt = cartel("🚨 TOMA DE REHENES", "#b01010"); pt.scale.set(6, 1.2, 1); pt.position.set(4, 8.6, -37.5); g.add(pt);
+  const luz = new THREE.PointLight(0xff2020, 2, 18); luz.position.set(4, 3, -34); g.add(luz); REH.luz = luz; }
+function actualizarRehenes(t) {
+  const n = Math.floor(Date.now() / REH.ciclo), s = Date.now() % REH.ciclo, activo = s < REH.dura && REH.resuelto !== n;
+  if (activo && !REH.grupo.visible && jugando) { feed("🚨 ¡Toma de rehenes en el banco! Los policías tienen que negociar"); beep(440, .2, "sawtooth", .03); }
+  REH.grupo.visible = activo; REH.luz.color.setHex(Math.floor(t / 300) % 2 ? 0xff2020 : 0x2040ff);
+  if (activo && !REH.nego) { const p = REH.nego = crearMuneco("poli", "Negociador", "poli", null, "azul"); p.position.set(1, 0, -34.5); REH.grupo.add(p);
+    for (const [x, c] of [[3, "civil"], [5, "civil"]]) { const r = crearMuneco("poli", "Rehén", "poli", null, c); r.position.set(x, 0, -38.6); r.rotation.y = Math.PI; REH.grupo.add(r); REH.rehenes.push(r); } }
+  if (!activo || !yo || yo.equipo !== "poli" || yo.preso || miAuto) return "";
+  const d = Math.hypot(yo.x - 1, yo.z + 34.5); if (d > 3) return Math.hypot(yo.x - 4, yo.z + 40) < 30 ? "🚨 Andá al punto de negociación (frente al banco, con el megáfono)" : "";
+  if (accionPedida) { accionPedida = false; REH.resuelto = n; ganar(600, "liberaste a los rehenes"); grande("🕊️ ¡REHENES LIBERADOS!", "#7dff8a"); MIS.sumar("rehenes"); }
+  return "📢 E: negociar con los ladrones del banco";
+}
+// ---- Helicóptero policial patrullando con reflector: marca a los ladrones que quedan debajo de la luz ----
+const HPAT = { g: new THREE.Group(), rotor: null, haz: null, disco: null, x: 0, z: 0 };
+{ const g = HPAT.g; escena.add(g);
+  const cuerpo = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), LM(0x1b2a4a)); cuerpo.scale.set(1, .8, 1.7); g.add(cuerpo);
+  const cola = new THREE.Mesh(new THREE.BoxGeometry(.35, .35, 4), LM(0x1b2a4a)); cola.position.set(0, .2, -3); g.add(cola);
+  const aleta = new THREE.Mesh(new THREE.BoxGeometry(.08, 1, .6), LM(0xffffff)); aleta.position.set(0, .7, -4.9); g.add(aleta);
+  const franja = new THREE.Mesh(new THREE.BoxGeometry(2.62, .2, 2), LM(0xffffff)); franja.position.y = -.2; g.add(franja);
+  for (const x of [-.8, .8]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, 3), LM(0x222222)); p.position.set(x, -1.2, 0); g.add(p); }
+  HPAT.rotor = new THREE.Mesh(new THREE.BoxGeometry(7, .05, .3), LM(0x111111)); HPAT.rotor.position.y = 1.15; g.add(HPAT.rotor);
+  const r2 = HPAT.rotor.clone(); r2.rotation.y = Math.PI / 2; HPAT.rotor.add(r2);
+  const mHaz = new THREE.MeshBasicMaterial({ color: 0xfff4c0, transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  HPAT.haz = new THREE.Mesh(new THREE.ConeGeometry(5, 1, 20, 1, true), mHaz); escena.add(HPAT.haz);
+  HPAT.disco = new THREE.Mesh(new THREE.CircleGeometry(5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: .25, depthWrite: false, blending: THREE.AdditiveBlending })); escena.add(HPAT.disco); }
+function actualizarHeliPatrulla(t, noche) {
+  const a = Date.now() / 1000 / 95 * Math.PI * 2, R = 52, H = 30, g = HPAT.g;
+  g.position.set(Math.cos(a) * R, H + Math.sin(a * 3) * 2, Math.sin(a) * R); g.rotation.y = -a; HPAT.rotor.rotation.y += .7;
+  const b = a * 2.3, sx = Math.cos(a) * R * .55 + Math.cos(b) * 10, sz = Math.sin(a) * R * .55 + Math.sin(b) * 10; HPAT.x = sx; HPAT.z = sz;
+  const dx = sx - g.position.x, dz = sz - g.position.z, L = Math.hypot(dx, dz, H);
+  HPAT.haz.position.set((g.position.x + sx) / 2, H / 2, (g.position.z + sz) / 2); HPAT.haz.scale.set(1, L, 1);
+  HPAT.haz.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(g.position.x - sx, H, g.position.z - sz).normalize());
+  HPAT.haz.material.opacity = .04 + .14 * noche; HPAT.disco.material.opacity = .08 + .35 * noche; HPAT.disco.position.set(sx, .06, sz);
+  for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso && Math.hypot(s.x - sx, s.z - sz) < 5) {
+    if (!((capturas[s.id] || 0) > Date.now()) && yo && yo.equipo === "poli") { feed(`🚁 El helicóptero iluminó a ${s.nombre}`); if (Math.hypot(yo.x - s.x, yo.z - s.z) < 40) MIS.sumar("helicoptero"); }
+    capturas[s.id] = Math.max(capturas[s.id] || 0, Date.now() + 6000); }
+}
+// ---- Estadio (manzana x 44..60, z 68..84): partido cada 4 minutos y operativo de seguridad ----
+const EST = { cx: 52, cz: 76, ciclo: 240000, juega: 150000, jug: [], pelota: null, tab: null, texTab: null, goles: "", prox: 0 };
+{ const cx = EST.cx, cz = EST.cz;
+  caja(14, .1, 14, 0x3a3d44, cx, .05, cz);
+  const cesped = textura((c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? "#2f8a3a" : "#37a044"; c.fillRect(i * w / 8, 0, w / 8, h); }
+    c.strokeStyle = "#fff"; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12); c.beginPath(); c.moveTo(w / 2, 6); c.lineTo(w / 2, h - 6); c.stroke(); c.beginPath(); c.arc(w / 2, h / 2, 16, 0, 7); c.stroke();
+    c.strokeRect(6, h / 2 - 24, 22, 48); c.strokeRect(w - 28, h / 2 - 24, 22, 48); }, 256, 160);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(10, 6.25), new THREE.MeshLambertMaterial({ map: cesped })); f.rotation.x = -Math.PI / 2; f.position.set(cx, .12, cz); escena.add(f);
+  for (const s of [-1, 1]) { const arco = new THREE.Mesh(new THREE.BoxGeometry(.1, .6, 1.4), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })); arco.position.set(cx + s * 5, .4, cz); escena.add(arco); }
+  // Tribunas escalonadas en los 4 lados (sólidas) con hinchas
+  const gris = LM(0x8a8d94), hinchas = [], cols = [0x1e5fd0, 0xffffff, 0xd02020, 0xffd400, 0x222222];
+  for (let k = 0; k < 4; k++) { const h = .7 + k * .7, o = 3.9 + k * .75;
+    caja(14, h, .75, gris, cx, h / 2, cz - o - .3); caja(14, h, .75, gris, cx, h / 2, cz + o + .3);
+    caja(.75, h, 8 + k * 1.5, gris, cx - 5.6 - k * .45, h / 2, cz);
+    caja(.75, h, 8 + k * 1.5, gris, cx + 5.6 + k * .45, h / 2, cz);
+    for (let i = -6.4; i <= 6.4; i += .55) { hinchas.push([cx + i, h + .25, cz - o - .3, k % 2 ? 0 : 1]); hinchas.push([cx + i, h + .25, cz + o + .3, k % 2]); } }
+  edificios.push({ x1: 45, x2: 59, z1: 69, z2: 83, h: 3.5 });   // todo el estadio es sólido: se mira desde afuera
+  const geoH = new THREE.BoxGeometry(.3, .5, .3);
+  [0, 1].forEach(eq => { const lista = hinchas.filter(p => p[3] === eq); const im = new THREE.InstancedMesh(geoH, LM(eq ? 0x1e5fd0 : 0xd02020), lista.length), M = new THREE.Matrix4();
+    lista.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, M); }); escena.add(im); EST["h" + eq] = { im, lista }; });
+  for (const [x, z] of [[-6.6, -6.6], [6.6, -6.6], [-6.6, 6.6], [6.6, 6.6]]) { caja(.3, 9, .3, 0x5a5d64, cx + x, 4.5, cz + z);
+    const fo = caja(1.4, .6, .3, new THREE.MeshBasicMaterial({ color: 0xfff6d0 }), cx + x * .97, 9.1, cz + z * .97); fo.lookAt(cx, 0, cz); }
+  EST.texCanvas = document.createElement("canvas"); EST.texCanvas.width = 256; EST.texCanvas.height = 96; EST.texTab = new THREE.CanvasTexture(EST.texCanvas);
+  const tab = new THREE.Sprite(new THREE.SpriteMaterial({ map: EST.texTab })); tab.scale.set(6, 2.25, 1); tab.position.set(cx, 6.5, cz - 7.4); escena.add(tab);
+  const c = cartel("🏟️ ESTADIO MUNICIPAL", "#1e5fd0"); c.scale.set(6, 1.2, 1); c.position.set(cx, 4.6, cz + 7.6); escena.add(c);
+  // vallas del operativo
+  for (let x = 44; x <= 60; x += 2) for (const z of [66.6, 85.4]) caja(1.8, .9, .08, 0xc8c8c8, x + 1, .45, z);
+  const M2 = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  for (let i = 0; i < 10; i++) { const j = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(.12, .3, 4, 8) : new THREE.CylinderGeometry(.12, .12, .5, 8), LM(i < 5 ? 0xd02020 : 0x1e5fd0)); j.position.set(cx, .45, cz); escena.add(j); EST.jug.push(j); }
+  EST.pelota = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8), M2); escena.add(EST.pelota); }
+function golesPartido(n, s) { let a = 0, b = 0, r = n * 7919 % 1000; for (let m = 20000; m < Math.min(s, EST.juega); m += 20000) { r = (r * 9301 + 49297) % 233280; if (r % 3 === 0) a++; else if (r % 3 === 1) b++; } return [a, b]; }
+function actualizarEstadio(t) {
+  const n = Math.floor(Date.now() / EST.ciclo), s = Date.now() % EST.ciclo, juega = s < EST.juega, [a, b] = golesPartido(n, s), k = a + "-" + b + juega;
+  if (k !== EST.goles) { const nuevo = EST.goles && (a + b) > (+EST.goles.split("-")[0] + parseInt(EST.goles.split("-")[1])); EST.goles = k;
+    const c = EST.texCanvas.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, 256, 96); c.fillStyle = "#ffd400"; c.font = "bold 18px system-ui"; c.textAlign = "center";
+    c.fillText(juega ? "EN JUEGO" : "FINAL", 128, 22); c.font = "bold 40px system-ui"; c.fillStyle = "#fff"; c.fillText(`DEP ${a} - ${b} ATL`, 128, 72); EST.texTab.needsUpdate = true;
+    if (nuevo && yo && Math.hypot(yo.x - EST.cx, yo.z - EST.cz) < 60) { grande("⚽ ¡GOOOOL!", "#7dff8a"); for (let i = 0; i < 5; i++) setTimeout(() => beep(500 + i * 90, .1, "triangle", .03), i * 90); } }
+  const tt = t / 1000;
+  EST.jug.forEach((j, i) => { const lado = i < 5 ? -1 : 1, ph = i * 1.7; j.visible = juega;
+    j.position.set(EST.cx + lado * (1 + (i % 5) * .7) * Math.cos(tt * .3 + ph) * .9 + Math.sin(tt * .7 + ph) * 1.2, .45, EST.cz + Math.sin(tt * .5 + ph) * 2.4); });
+  EST.pelota.visible = juega; EST.pelota.position.set(EST.cx + Math.sin(tt * .8) * 4, .25 + Math.abs(Math.sin(tt * 3)) * .4, EST.cz + Math.sin(tt * 1.3) * 2.3);
+  for (const eq of [0, 1]) { const H = EST["h" + eq]; if (!H || !juega || Math.floor(tt * 4) % 2) continue; const M = new THREE.Matrix4();   // la hinchada salta
+    H.lista.forEach((p, i) => { M.makeTranslation(p[0], p[1] + (Math.sin(tt * 9 + i) > .6 ? .12 : 0), p[2]); H.im.setMatrixAt(i, M); }); H.im.instanceMatrix.needsUpdate = true; }
+  if (!yo || yo.equipo !== "poli" || yo.preso) return "";
+  const d = Math.hypot(yo.x - EST.cx, yo.z - EST.cz);
+  if (juega && d < 22) { if (Date.now() > EST.prox) { if (EST.prox) { ganar(80, "operativo del estadio"); MIS.sumar("estadio"); } EST.prox = Date.now() + 20000; } return "🏟️ Operativo de seguridad en el estadio · cobrás $80 cada 20 s"; }
+  EST.prox = 0; return "";
+}
+// ---- Puerto: lancha de Prefectura patrullando y barco de contrabando cada 3 minutos ----
+function barco(color, largo) { const g = new THREE.Group();
+  const casco = new THREE.Mesh(new THREE.BoxGeometry(largo * .4, .8, largo), LM(color)); casco.position.y = .2; g.add(casco);
+  const proa = new THREE.Mesh(new THREE.ConeGeometry(largo * .2, largo * .3, 4), LM(color)); proa.rotation.x = Math.PI / 2; proa.rotation.y = Math.PI / 4; proa.position.set(0, .2, largo * .62); g.add(proa);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(largo * .3, .9, largo * .3), LM(0xf2f2f2)); cab.position.set(0, 1, -largo * .1); g.add(cab); escena.add(g); return g; }
+const PREF = { lancha: barco(0x1f4fa0, 4), contra: barco(0x3a3028, 6), resuelto: -1, ciclo: 180000 };
+{ const f = new THREE.Mesh(new THREE.BoxGeometry(1.62, .2, 2), LM(0xff7010)); f.position.y = .5; PREF.lancha.add(f);
+  const l = new THREE.Mesh(new THREE.BoxGeometry(.4, .15, .2), new THREE.MeshBasicMaterial({ color: 0x2040ff })); l.position.set(0, 1.55, -.4); PREF.lancha.add(l); PREF.lanchaLuz = l;
+  for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.BoxGeometry(.8, .6, .8), LM(0x8a6a3a)); c.position.set(-.5 + i * .5, .9, 1 + (i % 2) * .6); PREF.contra.add(c); } }
+function actualizarPuerto(t) {
+  const a = Date.now() / 1000 / 50 * Math.PI * 2, L = PREF.lancha;
+  L.position.set(-134 + Math.cos(a) * 11, 0, -47 + Math.sin(a) * 10); L.rotation.y = -a; L.position.y = Math.sin(t / 400) * .08; PREF.lanchaLuz.material.color.setHex(Math.floor(t / 250) % 2 ? 0x2040ff : 0xff2020);
+  const n = Math.floor(Date.now() / PREF.ciclo), s = (Date.now() % PREF.ciclo) / 1000, C = PREF.contra;
+  // llega (0-30 s), descarga en el muelle (30-90 s) y se va (90-120 s)
+  const vis = s < 120 && PREF.resuelto !== n; C.visible = vis; if (!vis) return "";
+  const z = s < 30 ? -62 + (s / 30) * 30 : s < 90 ? -32 : -32 - ((s - 90) / 30) * 30; C.position.set(-144, Math.sin(t / 500) * .06, z); C.rotation.y = s < 90 ? 0 : Math.PI;
+  if (!yo || yo.equipo !== "poli" || yo.preso || miAuto || s < 30 || s > 90) return "";
+  if (Math.hypot(yo.x - -137, yo.z - -32) > 3.5) return Math.hypot(yo.x - -130, yo.z - -32) < 30 ? "🚢 ¡Barco de contrabando en el muelle! Andá a la punta del muelle" : "";
+  if (accionPedida) { accionPedida = false; PREF.resuelto = n; ganar(500, "interceptaste el contrabando"); grande("⚓ ¡CONTRABANDO INTERCEPTADO!", "#7dff8a"); MIS.sumar("contrabando"); }
+  return "⚓ E: interceptar el barco de contrabando";
+}
+// ---- Comisaría 1ª (manzana x -28..-12, z 20..36): calabozos, sala de interrogatorio y armería ----
+const COM = { x1: -27, x2: -13, z1: 21, z2: 35, prox: 0, presos: false, mesa: { x: -24.8, z: 26 }, arm: { x: -15.2, z: 26 } };
+{ const C = COM, H = 4, pared = 0xd8d2c4, ancho = .3;
+  caja(C.x2 - C.x1, .08, C.z2 - C.z1, 0x9a9488, (C.x1 + C.x2) / 2, .04, (C.z1 + C.z2) / 2);
+  caja(-21 - C.x1, H, ancho, pared, (C.x1 - 21) / 2, H / 2, C.z1, true); caja(C.x2 - -19, H, ancho, pared, (C.x2 - 19) / 2, H / 2, C.z1, true);   // frente con puerta en x -21..-19
+  caja(2.4, H - 2.6, ancho, pared, -20, H - (H - 2.6) / 2, C.z1);
+  caja(C.x2 - C.x1, H, ancho, pared, (C.x1 + C.x2) / 2, H / 2, C.z2, true);
+  caja(ancho, H, C.z2 - C.z1, pared, C.x1, H / 2, (C.z1 + C.z2) / 2, true); caja(ancho, H, C.z2 - C.z1, pared, C.x2, H / 2, (C.z1 + C.z2) / 2, true);
+  caja(C.x2 - C.x1 + .6, .3, ancho + .3, 0x1e3c78, (C.x1 + C.x2) / 2, H + .15, C.z1);
+  const c = cartel("🚓 COMISARÍA 1ª", "#1e3c78"); c.scale.set(6, 1.2, 1); c.position.set(-20, H + 1.2, C.z1 - .4); escena.add(c);
+  // Calabozos: 3 celdas al fondo con rejas (z 31..35)
+  const reja = LM(0x2a2d33);
+  for (let i = 0; i < 4; i++) caja(ancho, H, 4, pared, C.x1 + i * 4.67, H / 2, 33, true);
+  for (let x = C.x1 + .3; x < C.x2; x += .35) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, H, 5), reja); b.position.set(x, H / 2, 31); escena.add(b); }
+  edificios.push({ x1: C.x1, x2: C.x2, z1: 30.9, z2: 31.1, h: H });
+  for (let i = 0; i < 3; i++) caja(1.8, .45, .7, 0x6a5a48, C.x1 + 2.3 + i * 4.67, .23, 34.3);
+  // Sala de interrogatorio (oeste): mesa, dos sillas, lámpara y espejo
+  caja(ancho, H, 6, pared, -22.2, H / 2, 26, true);
+  caja(1.6, .75, 1, 0x4a4a4a, C.mesa.x, .38, C.mesa.z, true);
+  for (const dz of [-1, 1]) caja(.5, .5, .5, 0x222222, C.mesa.x, .25, C.mesa.z + dz * 1.1);
+  const lamp = new THREE.PointLight(0xfff0c0, 1, 6); lamp.position.set(C.mesa.x, 3, C.mesa.z); escena.add(lamp);
+  caja(.05, 1.2, 2.4, 0x2a3a4a, -22.4, 2, 26);
+  // Armería (este): estantería con armas (diseño genérico) y chalecos
+  caja(.6, 2.6, 4, 0x3a3d44, C.x2 - .5, 1.3, 26, true);
+  for (let y = .7; y < 2.6; y += .6) caja(.1, .08, 3.4, 0x111111, C.x2 - .85, y, 26);
+  for (let i = 0; i < 4; i++) caja(.3, .8, .5, 0x2a3a2a, C.x2 - .9, 2.1, 24.6 + i * .9);
+  // Mostrador de guardia
+  caja(3, 1.1, .6, 0x5a3a1a, -20, .55, 23.6, true);
+}
+function actualizarComisaria() {
+  if (!COM.presos) { COM.presos = true; for (let i = 0; i < 2; i++) { const p = crearMuneco("ladron", "Detenido", "ladron"); p.position.set(COM.x1 + 2.3 + i * 4.67 * 2, 0, 33.4); p.rotation.y = Math.PI; escena.add(p); }
+    const g = crearMuneco("poli", "Oficial de guardia", "poli", null, "azul"); g.position.set(-20, 0, 24.3); g.rotation.y = Math.PI; escena.add(g); }
+  if (!yo || yo.preso || miAuto || yo.equipo !== "poli") return "";
+  if (Math.hypot(yo.x - COM.mesa.x, yo.z - COM.mesa.z) < 2.2) {
+    if (Date.now() < COM.prox) return `🗣️ El sospechoso no habla más · esperá ${Math.ceil((COM.prox - Date.now()) / 1000)} s`;
+    if (accionPedida) { accionPedida = false; COM.prox = Date.now() + 60000; let n = 0;
+      for (const s of Object.values(jug)) if (s.equipo === "ladron" && !s.preso) { capturas[s.id] = Math.max(capturas[s.id] || 0, Date.now() + 15000); n++; }
+      grande(n ? `🗣️ "¡Está bien, hablo!" · ${n} ladrón${n > 1 ? "es" : ""} marcado${n > 1 ? "s" : ""}` : "🗣️ No sabe nada", "#ffd400"); MIS.sumar("interrogar"); }
+    return "🗣️ E: interrogar al sospechoso (marca a todos los ladrones 15 s)"; }
+  if (Math.hypot(yo.x - COM.arm.x, yo.z - COM.arm.z) < 2.2) {
+    if (accionPedida) { accionPedida = false; yo.res = 100; grande("🦺 Chaleco nuevo y equipo cargado", "#9fd0ff"); beep(500, .08, "square"); }
+    return "🦺 E: armería (chaleco nuevo, resistencia al 100%)"; }
+  return "";
+}
+// ---- Día y noche: un día dura 10 minutos (igual para todos); de noche se prenden las farolas ----
+const DIA = { hemi: escena.children.find(o => o.isHemisphereLight), noche: 0, fondoN: new THREE.Color(0x0a0e1c), niebN: new THREE.Color(0x0c1020), tmp: new THREE.Color() };
+function actualizarDia() {
+  const s = Date.now() / 1000 % 600 / 600, k = Math.max(0, Math.min(1, (Math.cos(s * Math.PI * 2) * -1.6 + .2)));   // 0 de día, 1 de noche
+  DIA.noche = k; if (DIA.hemi) DIA.hemi.intensity = .9 - .55 * k; sol.intensity = .6 * (1 - k);
+  if (!CLIMA.lluvia) { escena.background.copy(DIA.tmp.copy(CLIMA.fondo).lerp(DIA.fondoN, k)); escena.fog.color.copy(DIA.tmp.copy(CLIMA.niebla).lerp(DIA.niebN, k)); }
+  const ch = escena.userData.charcos; if (ch) ch.material.opacity = .25 + .75 * k;
+  const ic = $("hora"); if (ic) ic.textContent = (k > .5 ? "🌙 " : "☀️ ") + String(Math.floor((s * 24 + 12) % 24)).padStart(2, "0") + ":" + String(Math.floor(s * 1440 % 60)).padStart(2, "0") + " · Q: misiones";
+  return k;
+}
+{ const h = document.createElement("div"); h.id = "hora"; h.style.cssText = "position:fixed;bottom:172px;left:14px;z-index:20;color:#fff;font:bold 13px system-ui;background:#0008;padding:3px 10px;border-radius:10px;pointer-events:none"; document.body.appendChild(h); }
+function actualizarMasCiudad(t) { const k = actualizarDia(); actualizarHeliPatrulla(t, k);
+  const r = actualizarRehenes(t), e = actualizarEstadio(t), p = actualizarPuerto(t), c = actualizarComisaria(); return r || c || p || e; }
 // ================== SERVICIO PENITENCIARIO (complejo con interior) ==================
 // Muro alto con alambre, torres de vigilancia, patio, y un pabellón con interior: guardia de entrada con mostrador,
 // pasillo, 8 celdas con rejas (algunas con internos), comedor y la palanca de las celdas al fondo.
@@ -2953,7 +3158,7 @@ function atrapado(idLadron, idPoli) {
   { const l = jug[idLadron]; if (l && !l.preso) { l.detenciones = (l.detenciones || 0) + 1; delete capturas[idLadron]; } }
   const l = jug[idLadron], p = jug[idPoli]; if (!l || l.preso) return;
   l.preso = true; l.res = 100; if (l.bolsa) { l.bolsa = false; } l.paquete = false; if (l.maletin) { l.maletin = false; feed("💼 La policía recuperó el maletín presidencial"); }
-  if (p) p.atrapados++; if (p === yo) { ganar(300, "detención"); if (yo.clase === "usyd") ganar(300, "bonus USyD"); }
+  if (p) p.atrapados++; if (p === yo) { MIS.sumar("detener"); ganar(300, "detención"); if (yo.clase === "usyd") ganar(300, "bonus USyD"); }
   // Si lo atrapó un jugador policía, queda esposado y lo tiene que llevar él a la cárcel (antes se teletransportaba)
   if (p && !p.bot && p.equipo === "poli") l.esposado = p.id; else alaCelda(l);
   feed(`🚔 ${p ? p.nombre : "La poli"} atrapó a ${l.nombre}`);
@@ -4183,7 +4388,7 @@ function loop(t) {
     if (autoPedido) { if (miAuto) bajarAuto(); else if (autoCerca) subirAuto(autoCerca); }
     autoPedido = false;
     if (!miAuto) CHOFER.ruta = null;
-    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); { const u = actualizarUsyd(), f = actualizarIncendio(t), h = actualizarHospital(), b = actualizarSubte(); SS.usyd = h || b || u || f; } actualizarClima(dt); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
+    actualizarRed(t); actualizarSecreto(); actualizarIglesia(t); { const u = actualizarUsyd(), f = actualizarIncendio(t), h = actualizarHospital(), b = actualizarSubte(); const mc = actualizarMasCiudad(t); SS.usyd = h || b || mc || u || f; } actualizarClima(dt); actualizarPatrullaUsyd(t); actualizarBarreraAer(); actualizarChofer(); actualizarConvoy(t); actualizarBarrio(dt, t); actualizarCurso(t);
     if (miAuto) { if (!(miAuto.presi && CHOFER.ruta && conduceChofer(miAuto, dt))) manejar(miAuto, dt); }
     else if (!yo.preso && Date.now() >= aturdidoHasta && Date.now() >= dormirHasta) {
       const f = (teclas.KeyW || teclas.ArrowUp ? 1 : 0) - (teclas.KeyS || teclas.ArrowDown ? 1 : 0) - joy.y;
